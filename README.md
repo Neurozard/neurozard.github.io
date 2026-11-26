@@ -2,7 +2,8 @@
 
 Engine für ein Stichspiel mit Sonderkarten (Original siehe Hinweis unten; 25-Jahre-Edition mit Hausregel zur Ansagesumme), gebaut
 für den Browser: Solo gegen Bots, statisch auslieferbar, ohne Server und ohne Datensammlung. Dieser Stand enthält die Engine in C,
-den WebAssembly-Build mit einer JSON-Schnittstelle für einen Web Worker und die trainierten Netze. Die Oberfläche folgt.
+den WebAssembly-Build mit einer JSON-Schnittstelle für einen Web Worker und die trainierten Netze.
+Dazu kommt die Spieloberfläche in `web/`.
 
 Inhalt:
 
@@ -11,6 +12,7 @@ Inhalt:
 | `engine/` | Regelkern, Informationszustand, Bots (Heuristik, Netz, PIMC-Suche mit Policy-Prior und Wertnetz), Netz-Inferenz; Regeln in `engine/RULES.md` |
 | `models/` | Policy-Netz `gen004.wznn`, Wertnetz `wert006.wznn`, `SHA256SUMS`, Beschreibung in `MODELS.md` |
 | `wasm/` | C-API `api.c`, Web Worker `worker.js`, Protokoll `PROTOKOLL.md`, Build- und Testskripte, Messseite `bench.html` |
+| `web/` | Spieloberfläche (Vite, TypeScript, ohne Framework), Schrift Fira Sans (OFL), Browsertests |
 | `tests/` | Regel-, Szenario- und Engine-Tests (eigenes Mini-Framework `tests/test.h`) |
 
 ## Bauen und testen
@@ -32,7 +34,22 @@ wasm/test.sh         # alle Tests unter Node, dazu eine Partie im Worker
 make vergleich && wasm/vergleich.sh golden   # nativ gegen WebAssembly: Partien, Entscheidungen, Golden-Hashes
 ```
 
-Messen im Browser: `python3 -m http.server 8000` im Wurzelordner, dann `http://localhost:8000/wasm/bench.html`.
+Oberfläche (Node 22, nach `wasm/build.sh`; Engine und Modelle kopiert der Build, sie liegen nicht doppelt im Repo):
+
+```sh
+cd web && npm ci
+npm run dev          # Entwicklungsserver
+npm run build        # Typprüfung und dist/
+npm run preview      # dist/ ausliefern
+npx playwright install chromium && npm test    # Browsertests bei 360×800 und 412×915, Prüfung von dist/
+npm run messen       # Größen, Ladezeiten, Bot-Züge „schwer“
+npm run screenshots -- <Ordner>
+```
+
+Schalter in der Adresse für Tests und Fehlersuche: `?seed=12` (feste Partie), `?pause=0` (Anzeigedauer der Ereignisse in ms),
+`?simd=0` (Build ohne SIMD).
+
+Messen der Engine im Browser: `python3 -m http.server 8000` im Wurzelordner, dann `http://localhost:8000/wasm/bench.html`.
 
 ## Hinweis
 
