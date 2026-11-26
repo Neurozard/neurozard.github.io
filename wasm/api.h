@@ -13,7 +13,8 @@
 
 #define API_PROTOKOLL 1
 
-/* Modelle aus dem Inhalt der Modelldateien (Policy-Netz, Wertnetz); ersetzt vorher geladene. Ohne Modelle gibt es nur Stufen ohne
+/* Modelle aus dem Inhalt der Modelldateien (Policy-Netz, Wertnetz); ersetzt vorher geladene und beendet dann eine laufende Partie.
+ * Ohne Modelle gibt es nur Stufen ohne
  * Netz (leicht, heuristik, zufall). */
 const char *api_load_models(const uint8_t *policy, size_t policy_len, const uint8_t *wert, size_t wert_len);
 

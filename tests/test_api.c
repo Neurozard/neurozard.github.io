@@ -56,6 +56,8 @@ static bool loaded;
 
 static void load_test_models(void) {
     if (loaded) return;
+    /* Das erste Laden lässt eine laufende Partie ohne Netz stehen (Modelle kommen im Browser im Hintergrund). */
+    CHECK(ok(api_new_game("{\"spieler\":4,\"seed\":1,\"stufen\":\"leicht\"}")));
     fs_mkdirs(DIR);
     char err[200];
     CHECK(netfuzz_make_model(DIR "/policy.wznn", 4711, "32"));
@@ -74,6 +76,11 @@ static void load_test_models(void) {
     if (f) fclose(f);
     CHECK(error_code(api_load_models(wb, wl, pb, pl), "modell"));   /* vertauscht: klare Meldung */
     CHECK(ok(api_load_models(pb, pl, wb, wl)));
+    CHECK(ok(api_state()));
+    CHECK(ok(api_new_game("{\"spieler\":4,\"seed\":1,\"stufen\":\"schwer\"}")));
+    CHECK(has(api_state(), "\"stufe\":\"schwer\",\"bot\":\"Such 500ms +Wert(S) +Prior\""));
+    CHECK(ok(api_load_models(pb, pl, wb, wl)));   /* zweites Laden: die Bots zeigten auf die alten Modelle */
+    CHECK(error_code(api_state(), "keine_partie"));
     free(pb);
     free(wb);
     loaded = true;

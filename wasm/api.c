@@ -466,7 +466,9 @@ const char *api_load_models(const uint8_t *policy, size_t policy_len, const uint
         netmodel_free(p);
         return fail("modell", "%s", err);
     }
-    if (g_game.active) game_free();   /* die Bots der laufenden Partie zeigen auf die alten Modelle */
+    /* Bots einer laufenden Partie können auf alte Modelle zeigen. Beim ersten Laden gibt es keine: Eine Partie „leicht“ läuft weiter,
+     * während die Modelle im Hintergrund kommen. */
+    if (g_game.active && g_policy) game_free();
     netmodel_free(g_policy);
     wertmodel_free(g_wert);
     g_policy = p;
@@ -718,7 +720,7 @@ static void action_json(Buf *b, Action a, int phase, int bid_now) {
     switch (a.type) {
     case ACT_PLAY:
         if (a.card == CARD_JUGGLER || a.card == CARD_CLOUD) snprintf(text, sizeof text, "%s als %s spielen", card_name(a.card), suit_name(a.arg));
-        else if (a.card == CARD_SHAPESHIFTER) snprintf(text, sizeof text, "Gestaltwandler als %s spielen", a.arg == GW_AS_JESTER ? "Narr" : "Wizard");
+        else if (a.card == CARD_SHAPESHIFTER) snprintf(text, sizeof text, "Gestaltwandler als %s spielen", a.arg == GW_AS_JESTER ? "Narr" : "Zauberer");
         else snprintf(text, sizeof text, "%s spielen", card_name(a.card));
         break;
     case ACT_TRUMP:

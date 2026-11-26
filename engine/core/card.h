@@ -79,7 +79,7 @@ static inline Suit card_suit(Card c) {
 static inline int card_value(Card c) { return card_is_number(c) ? c % NUM_VALUES + 1 : 0; }
 
 CardKind card_kind(Card c);
-/* Deutscher Name für Ausgaben, z. B. „Blau 7“, „Wizard“, „Drache“; „?“ bei ungültiger ID. */
+/* Deutscher Name für Ausgaben, z. B. „Blau 7“, „Zauberer“, „Drache“; „?“ bei ungültiger ID. */
 const char *card_name(Card c);
 /* Deutscher Farbname („Blau“, „Rot“, „Grün“, „Gelb“); „?“ bei ungültiger Farbe. */
 const char *suit_name(int suit);
