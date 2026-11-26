@@ -4,3 +4,10 @@
 /wasm/engine.js
 /wasm/engine.wasm
 /wasm/simd/
+
+# web/: Abhängigkeiten, Build und vom Build kopierte Engine und Modelle
+/web/node_modules/
+/web/dist/
+/web/public/wasm/
+/web/public/models/
+/web/test-results/
