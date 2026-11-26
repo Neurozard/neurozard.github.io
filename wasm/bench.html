@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engine-Messung</title>
+<style>
+  body { font: 14px/1.4 monospace; margin: 16px; }
+  pre { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<p>Misst die Engine im Web Worker: Laden der Modelle, Netz-Entscheidungen, Suche mit Wertnetz. Ohne und mit SIMD.</p>
+<p><button id="start">Messung starten</button></p>
+<pre id="out"></pre>
+<script type="module">
+const out = document.getElementById('out');
+const log = (t) => { out.textContent += t + '\n'; };
+
+function worker(simd) {
+  const w = new Worker(new URL(simd ? 'worker.js?simd' : 'worker.js', import.meta.url), { type: 'module' });
+  let next = 0;
+  const pending = new Map();
+  w.onmessage = (e) => { pending.get(e.data.id)(e.data.antwort); pending.delete(e.data.id); };
+  const send = (msg) => new Promise((resolve) => { const id = next++; pending.set(id, resolve); w.postMessage({ ...msg, id }); });
+  return { send, stop: () => w.terminate() };
+}
+
+const median = (a) => a[a.length >> 1];
+const p95 = (a) => a[Math.floor(a.length * 0.95)];
+
+// Spielt, bis `count` nicht triviale Bot-Züge gemessen sind (der Mensch zieht die erste legale Aktion).
+async function botTimes(w, stufe, count, seed) {
+  const times = [];
+  let r = await w.send({ typ: 'newGame', config: { spieler: 4, stufen: stufe, seed } });
+  if (!r.ok) throw new Error(r.fehler.text);
+  while (times.length < count) {
+    const st = await w.send({ typ: 'state' });
+    if (st.spielende) {
+      r = await w.send({ typ: 'newGame', config: { spieler: 4, stufen: stufe, seed: ++seed } });
+      continue;
+    }
+    if (st.menschAmZug) {
+      const l = await w.send({ typ: 'legal' });
+      await w.send({ typ: 'apply', aktion: l.aktionen[0].id });
+    } else {
+      const b = await w.send({ typ: 'botStep' });
+      if (b.dauerMs > 0.05) times.push(b.dauerMs);
+    }
+  }
+  return times.sort((a, b) => a - b);
+}
+
+async function run(simd) {
+  const name = simd ? 'WASM+SIMD' : 'WASM';
+  const w = worker(simd);
+  const init = await w.send({ typ: 'init' });
+  if (!init.ok) { log(`${name}: ${init.fehler.text}`); w.stop(); return; }
+  const z = init.zeiten;
+  log(`${name}: init ${z.gesamtMs.toFixed(0)} ms (Engine ${z.engineMs.toFixed(0)}, Laden ${z.ladenMs.toFixed(0)}, Hash ${z.hashMs.toFixed(0)}, Parsen ${z.parsenMs.toFixed(0)})`);
+  const net = await botTimes(w, 'mittel', 300, 1);
+  log(`${name}: Netz-Entscheidung Median ${median(net).toFixed(2)} ms, p95 ${p95(net).toFixed(2)} ms (${net.length} Züge)`);
+  const samples = 200;
+  const such = await botTimes(w, `such:samples=${samples}`, 60, 7);
+  const ws = samples / (median(such) / 1000);
+  log(`${name}: such+wert ${samples} Welten Median ${median(such).toFixed(0)} ms → ${ws.toFixed(0)} Welten/s, ≈ ${(ws / 2).toFixed(0)} Welten in 500 ms`);
+  w.stop();
+}
+
+document.getElementById('start').onclick = async () => {
+  out.textContent = '';
+  log(navigator.userAgent);
+  log(`crypto.subtle: ${globalThis.crypto && crypto.subtle ? 'ja' : 'nein (Prüfsumme rechnet die Engine)'}`);
+  try {
+    await run(false);
+    await run(true);
+  } catch (e) {
+    log(`Fehler: ${e.message}`);
+  }
+  log('fertig');
+};
+</script>
+</body>
+</html>
