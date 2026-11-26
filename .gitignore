@@ -1,0 +1,6 @@
+/build/
+
+# Ergebnisse von wasm/build.sh
+/wasm/engine.js
+/wasm/engine.wasm
+/wasm/simd/
