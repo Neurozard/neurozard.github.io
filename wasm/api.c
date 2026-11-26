@@ -1,0 +1,848 @@
+#include "api.h"
+
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "bots/bot.h"
+#include "bots/netmodel.h"
+#include "bots/wertmodel.h"
+#include "core/sha256.h"
+#include "core/sim.h"
+#include "notation/card_notation.h"
+
+/* --- Ausgabepuffer ---------------------------------------------------------------------------------------------- */
+
+typedef struct {
+    char *s;
+    size_t len, cap;
+    bool oom;
+} Buf;
+
+static void b_reserve(Buf *b, size_t extra) {
+    if (b->oom || b->len + extra + 1 <= b->cap) return;
+    size_t cap = b->cap ? b->cap : 1024;
+    while (cap < b->len + extra + 1) cap *= 2;
+    char *n = realloc(b->s, cap);
+    if (!n) { b->oom = true; return; }
+    b->s = n;
+    b->cap = cap;
+}
+
+static void b_putn(Buf *b, const char *s, size_t n) {
+    b_reserve(b, n);
+    if (b->oom) return;
+    memcpy(b->s + b->len, s, n);
+    b->len += n;
+    b->s[b->len] = 0;
+}
+
+static void b_puts(Buf *b, const char *s) { b_putn(b, s, strlen(s)); }
+
+static void b_printf(Buf *b, const char *fmt, ...) {
+    char tmp[512];
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(tmp, sizeof tmp, fmt, ap);
+    va_end(ap);
+    if (n > 0) b_putn(b, tmp, (size_t)n < sizeof tmp ? (size_t)n : sizeof tmp - 1);
+}
+
+static void b_str(Buf *b, const char *s) {
+    b_putn(b, "\"", 1);
+    for (; *s; s++) {
+        unsigned char c = (unsigned char)*s;
+        if (c == '"' || c == '\\') { b_putn(b, "\\", 1); b_putn(b, s, 1); }
+        else if (c < 0x20) b_printf(b, "\\u%04x", c);
+        else b_putn(b, s, 1);
+    }
+    b_putn(b, "\"", 1);
+}
+
+static void b_clear(Buf *b) {
+    b->len = 0;
+    b->oom = false;
+    if (b->s) b->s[0] = 0;
+}
+
+static Buf g_out;
+
+static const char *OOM_ANSWER = "{\"protokoll\":1,\"ok\":false,\"fehler\":{\"code\":\"speicher\",\"text\":\"Speicher voll\"}}";
+
+static void begin(bool ok) {
+    b_clear(&g_out);
+    b_printf(&g_out, "{\"protokoll\":%d,\"ok\":%s", API_PROTOKOLL, ok ? "true" : "false");
+}
+
+static const char *finish(void) {
+    b_puts(&g_out, "}");
+    return g_out.oom ? OOM_ANSWER : g_out.s;
+}
+
+static const char *fail(const char *code, const char *fmt, ...) {
+    char text[400];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(text, sizeof text, fmt, ap);
+    va_end(ap);
+    begin(false);
+    b_puts(&g_out, ",\"fehler\":{\"code\":");
+    b_str(&g_out, code);
+    b_puts(&g_out, ",\"text\":");
+    b_str(&g_out, text);
+    b_puts(&g_out, "}");
+    return finish();
+}
+
+/* --- JSON lesen (nur was api_new_game braucht) ------------------------------------------------------------------ */
+
+typedef enum { J_NULL, J_BOOL, J_NUM, J_STR, J_ARR, J_OBJ } JType;
+
+typedef struct {
+    JType t;
+    double num;
+    bool truth;
+    const char *s, *key;
+    int slen, klen;
+    int child, next;
+} JNode;
+
+enum { J_MAX = 128, J_DEPTH = 8 };
+
+typedef struct {
+    const char *p;
+    JNode n[J_MAX];
+    int count;
+    bool err;
+} JParser;
+
+static void j_ws(JParser *j) {
+    while (*j->p == ' ' || *j->p == '\t' || *j->p == '\n' || *j->p == '\r') j->p++;
+}
+
+static bool j_string(JParser *j, const char **s, int *len) {
+    if (*j->p != '"') return false;
+    const char *start = ++j->p;
+    while (*j->p && *j->p != '"') {
+        if (*j->p == '\\' && j->p[1]) j->p++;
+        j->p++;
+    }
+    if (*j->p != '"') return false;
+    *s = start;
+    *len = (int)(j->p - start);
+    j->p++;
+    return true;
+}
+
+static int j_value(JParser *j, int depth) {
+    j_ws(j);
+    if (j->err || j->count >= J_MAX || depth > J_DEPTH) { j->err = true; return -1; }
+    int id = j->count++;
+    JNode *n = &j->n[id];
+    memset(n, 0, sizeof *n);
+    n->child = n->next = -1;
+    char c = *j->p;
+    if (c == '{' || c == '[') {
+        bool obj = c == '{';
+        n->t = obj ? J_OBJ : J_ARR;
+        j->p++;
+        j_ws(j);
+        int last = -1;
+        if (*j->p == (obj ? '}' : ']')) { j->p++; return id; }
+        for (;;) {
+            const char *k = NULL;
+            int kl = 0;
+            if (obj) {
+                j_ws(j);
+                if (!j_string(j, &k, &kl)) { j->err = true; return -1; }
+                j_ws(j);
+                if (*j->p != ':') { j->err = true; return -1; }
+                j->p++;
+            }
+            int v = j_value(j, depth + 1);
+            if (v < 0) return -1;
+            j->n[v].key = k;
+            j->n[v].klen = kl;
+            if (last < 0) j->n[id].child = v;
+            else j->n[last].next = v;
+            last = v;
+            j_ws(j);
+            if (*j->p == ',') { j->p++; continue; }
+            if (*j->p == (obj ? '}' : ']')) { j->p++; return id; }
+            j->err = true;
+            return -1;
+        }
+    }
+    if (c == '"') {
+        n->t = J_STR;
+        if (!j_string(j, &n->s, &n->slen)) j->err = true;
+        return j->err ? -1 : id;
+    }
+    if (!strncmp(j->p, "true", 4)) { n->t = J_BOOL; n->truth = true; j->p += 4; return id; }
+    if (!strncmp(j->p, "false", 5)) { n->t = J_BOOL; j->p += 5; return id; }
+    if (!strncmp(j->p, "null", 4)) { n->t = J_NULL; j->p += 4; return id; }
+    char *end;
+    n->num = strtod(j->p, &end);
+    if (end == j->p) { j->err = true; return -1; }
+    n->t = J_NUM;
+    j->p = end;
+    return id;
+}
+
+static int j_get(const JParser *j, int obj, const char *key) {
+    if (obj < 0 || j->n[obj].t != J_OBJ) return -1;
+    size_t kl = strlen(key);
+    for (int c = j->n[obj].child; c >= 0; c = j->n[c].next)
+        if ((size_t)j->n[c].klen == kl && !memcmp(j->n[c].key, key, kl)) return c;
+    return -1;
+}
+
+static bool j_is(const JParser *j, int id, const char *text) {
+    return id >= 0 && j->n[id].t == J_STR && (size_t)j->n[id].slen == strlen(text) && !memcmp(j->n[id].s, text, (size_t)j->n[id].slen);
+}
+
+static void j_copy(const JParser *j, int id, char *buf, size_t cap) {
+    int n = j->n[id].slen < (int)cap - 1 ? j->n[id].slen : (int)cap - 1;
+    memcpy(buf, j->n[id].s, (size_t)n);
+    buf[n] = 0;
+}
+
+/* --- Regeln ----------------------------------------------------------------------------------------------------- */
+
+/* Regel-Presets. v1 kennt nur das Regelwerk des CLI-Solo-Modus (RULES.md mit Hausregel R-11 und allen Sonderkarten). */
+typedef struct {
+    const char *name;
+    RuleConfig (*config)(int players);
+} Preset;
+
+static const Preset PRESETS[] = {
+    {"25-jahre-hausregel", rule_config_default},
+};
+
+static const char *const SPECIAL_NAMES[7] = {"drache", "fee", "bombe", "werwolf", "jongleur", "wolke", "gestaltwandler"};
+static const char *const SUIT_KEYS[NUM_SUITS] = {"blau", "rot", "gruen", "gelb"};
+
+/* --- Partie ----------------------------------------------------------------------------------------------------- */
+
+/* Stufen des Browsers; jede andere Angabe ist eine Bot-Angabe wie bei `wizard solo --gegner`. */
+static const struct {
+    const char *stufe, *spec;
+    bool needs_models;
+} LEVELS[] = {
+    {"leicht", "heuristik", false},
+    {"mittel", "netz", true},
+    {"schwer", "such:zeit=500ms", true},
+};
+
+typedef struct {
+    bool active, over;
+    int players, human;
+    const Preset *preset;
+    uint64_t seed;
+    Sim sim;
+    SeatBot bots[MAX_PLAYERS];
+    Rng rng[MAX_PLAYERS];
+    char level[MAX_PLAYERS][64];
+    Buf events;
+    int *ev_off;
+    int ev_n, ev_cap;
+} Game;
+
+static Game g_game;
+static NetModel *g_policy;
+static WertModel *g_wert;
+
+static void card_json(Buf *b, Card c, int var, bool played) {
+    if (!card_is_valid(c)) { b_puts(b, "null"); return; }
+    CardToken tok = {c, MOD_NONE, SUIT_NONE};
+    if (card_is_wizard(c)) tok.card = CARD_WIZARD_FIRST;
+    if (card_is_jester(c)) tok.card = CARD_JESTER_FIRST;
+    if (played && (c == CARD_JUGGLER || c == CARD_CLOUD) && var >= 0 && var < NUM_SUITS) { tok.mod = MOD_SUIT; tok.suit = (Suit)var; }
+    if (played && c == CARD_SHAPESHIFTER) tok.mod = var == GW_AS_JESTER ? MOD_AS_JESTER : MOD_AS_WIZARD;
+    char code[CARD_TOKEN_MAX] = "?";
+    notation_format_token(&tok, code, sizeof code);
+    b_printf(b, "{\"id\":%d,\"code\":", c);
+    b_str(b, code);
+    b_puts(b, ",\"name\":");
+    b_str(b, card_name(c));
+    if (tok.mod == MOD_SUIT) b_printf(b, ",\"farbe\":\"%s\"", SUIT_KEYS[var]);
+    if (tok.mod == MOD_AS_WIZARD) b_puts(b, ",\"als\":\"wizard\"");
+    if (tok.mod == MOD_AS_JESTER) b_puts(b, ",\"als\":\"narr\"");
+    b_puts(b, "}");
+}
+
+static void trump_json(Buf *b, int phase, int trump) {
+    if (phase == PHASE_TRUMP_CHOICE || phase == PHASE_WEREWOLF_CHOICE) b_puts(b, "null");
+    else if (trump == SUIT_NONE) b_puts(b, "\"kein\"");
+    else b_printf(b, "\"%s\"", SUIT_KEYS[trump]);
+}
+
+static void ints_json(Buf *b, const int *v, int n) {
+    b_puts(b, "[");
+    for (int i = 0; i < n; i++) b_printf(b, "%s%d", i ? "," : "", v[i]);
+    b_puts(b, "]");
+}
+
+static const char *phase_key(int phase) {
+    switch (phase) {
+    case PHASE_TRUMP_CHOICE: return "trumpfwahl";
+    case PHASE_WEREWOLF_CHOICE: return "werwolf";
+    case PHASE_BIDDING: return "ansage";
+    case PHASE_PLAY: return "spiel";
+    case PHASE_JUGGLER_PASS: return "weitergabe";
+    case PHASE_CLOUD_ADJUST: return "wolke";
+    default: return "rundenende";
+    }
+}
+
+/* Ein Ereignis anhängen: `body` ist der Inhalt des Objekts ohne Klammern und ohne Nummer. */
+static void event_add(const char *body) {
+    Game *g = &g_game;
+    if (g->ev_n == g->ev_cap) {
+        int cap = g->ev_cap ? 2 * g->ev_cap : 256;
+        int *n = realloc(g->ev_off, sizeof *n * (size_t)cap);
+        if (!n) { g->events.oom = true; return; }
+        g->ev_off = n;
+        g->ev_cap = cap;
+    }
+    g->ev_off[g->ev_n] = (int)g->events.len;
+    b_printf(&g->events, "{\"n\":%d,", g->ev_n);
+    b_puts(&g->events, body);
+    b_puts(&g->events, "}");
+    b_putn(&g->events, "", 1);   /* jedes Ereignis endet mit NUL: so lässt es sich einzeln ausgeben */
+    g->ev_n++;
+}
+
+static Buf g_tmp;
+
+static void tmp_begin(void) { b_clear(&g_tmp); }
+
+static void emit_round_start(void) {
+    const RoundState *r = &g_game.sim.r;
+    tmp_begin();
+    b_printf(&g_tmp, "\"typ\":\"rundenstart\",\"runde\":%d,\"geber\":%d,\"trumpfkarte\":", r->round, r->dealer);
+    card_json(&g_tmp, r->trump_card, -1, false);
+    b_puts(&g_tmp, ",\"trumpf\":");
+    trump_json(&g_tmp, r->phase, r->trump);
+    if (r->werewolf_player != NO_PLAYER) b_printf(&g_tmp, ",\"werwolf\":%d", r->werewolf_player);
+    else b_puts(&g_tmp, ",\"werwolf\":null");
+    event_add(g_tmp.s);
+}
+
+static void emit_action(const RoundEvent *ev_true) {
+    Game *g = &g_game;
+    RoundEvent v;
+    event_view_for(ev_true, g->human, &v);
+    int n = g->players;
+    tmp_begin();
+    switch (v.phase) {
+    case PHASE_TRUMP_CHOICE:
+    case PHASE_WEREWOLF_CHOICE:
+        b_printf(&g_tmp, "\"typ\":\"%s\",\"spieler\":%d,\"trumpf\":", v.phase == PHASE_TRUMP_CHOICE ? "trumpf" : "werwolf", v.actor);
+        trump_json(&g_tmp, PHASE_BIDDING, v.action.arg == TRUMP_ARG_NONE ? SUIT_NONE : v.action.arg);
+        break;
+    case PHASE_BIDDING:
+        b_printf(&g_tmp, "\"typ\":\"ansage\",\"spieler\":%d,\"wert\":%d", v.actor, v.action.arg);
+        break;
+    case PHASE_PLAY:
+        b_printf(&g_tmp, "\"typ\":\"karte\",\"spieler\":%d,\"karte\":", v.actor);
+        card_json(&g_tmp, v.card, v.action.arg, true);
+        break;
+    case PHASE_JUGGLER_PASS:
+        b_printf(&g_tmp, "\"typ\":\"weitergabe\",\"spieler\":%d,\"karte\":", v.actor);
+        card_json(&g_tmp, v.actor == g->human ? v.card : CARD_NONE, -1, false);
+        break;
+    case PHASE_CLOUD_ADJUST:
+        b_printf(&g_tmp, "\"typ\":\"wolke\",\"spieler\":%d,\"delta\":%d,\"ansage\":%d", v.actor, v.action.arg, v.bid_after);
+        break;
+    default: return;
+    }
+    event_add(g_tmp.s);
+    if (v.trick_done) {
+        tmp_begin();
+        b_printf(&g_tmp, "\"typ\":\"stich\",\"eroeffner\":%d,\"gewinner\":%d,\"bombe\":%s,\"karten\":[", v.trick_leader, v.trick_winner,
+                 v.trick_bombed ? "true" : "false");
+        for (int i = 0; i < n; i++) {
+            b_printf(&g_tmp, "%s{\"spieler\":%d,\"karte\":", i ? "," : "", (v.trick_leader + i) % n);
+            card_json(&g_tmp, v.trick_cards[i], v.trick_vars[i], true);
+            b_puts(&g_tmp, "}");
+        }
+        b_puts(&g_tmp, "]");
+        event_add(g_tmp.s);
+    }
+    if (v.pass_done) {
+        int h = g->human;
+        tmp_begin();
+        b_puts(&g_tmp, "\"typ\":\"tausch\",\"gegeben\":");
+        card_json(&g_tmp, v.passed[h], -1, false);
+        b_puts(&g_tmp, ",\"erhalten\":");
+        card_json(&g_tmp, v.passed[(h + n - 1) % n], -1, false);
+        event_add(g_tmp.s);
+    }
+}
+
+/* Nach jeder Aktion: beendete Runde verbuchen, nächste austeilen oder die Partie beenden (wie im CLI-Solo-Modus). */
+static bool advance(void) {
+    Game *g = &g_game;
+    if (!round_is_over(&g->sim.r)) return true;
+    int pts[MAX_PLAYERS], bids[MAX_PLAYERS], won[MAX_PLAYERS], total[MAX_PLAYERS];
+    round_scores(&g->sim.r, pts);
+    for (int p = 0; p < g->players; p++) {
+        bids[p] = g->sim.r.bids[p];
+        won[p] = g->sim.r.tricks_won[p];
+    }
+    int round = g->sim.r.round;
+    sim_finish_round(&g->sim);
+    for (int p = 0; p < g->players; p++) total[p] = g->sim.g.points[p];
+    tmp_begin();
+    b_printf(&g_tmp, "\"typ\":\"rundenende\",\"runde\":%d,\"ansagen\":", round);
+    ints_json(&g_tmp, bids, g->players);
+    b_puts(&g_tmp, ",\"stiche\":");
+    ints_json(&g_tmp, won, g->players);
+    b_puts(&g_tmp, ",\"punkte\":");
+    ints_json(&g_tmp, pts, g->players);
+    b_puts(&g_tmp, ",\"gesamt\":");
+    ints_json(&g_tmp, total, g->players);
+    event_add(g_tmp.s);
+    if (game_is_over(&g->sim.g)) {
+        g->over = true;
+        unsigned m = game_winner_mask(&g->sim.g);
+        tmp_begin();
+        b_puts(&g_tmp, "\"typ\":\"spielende\",\"gesamt\":");
+        ints_json(&g_tmp, total, g->players);
+        b_puts(&g_tmp, ",\"sieger\":[");
+        for (int p = 0, k = 0; p < g->players; p++)
+            if (m >> p & 1) b_printf(&g_tmp, "%s%d", k++ ? "," : "", p);
+        b_puts(&g_tmp, "]");
+        event_add(g_tmp.s);
+        return true;
+    }
+    if (!sim_start_round(&g->sim)) return false;
+    emit_round_start();
+    return true;
+}
+
+static void events_json(Buf *b, int from) {
+    b_puts(b, "[");
+    for (int i = from; i < g_game.ev_n; i++) {
+        if (i > from) b_puts(b, ",");
+        b_puts(b, g_game.events.s + g_game.ev_off[i]);
+    }
+    b_puts(b, "]");
+}
+
+static int to_move(void) {
+    const Game *g = &g_game;
+    if (!g->active || g->over || round_is_over(&g->sim.r)) return -1;
+    return g->sim.r.current;
+}
+
+/* Antwort auf apply/bot_step: neue Ereignisse und wer jetzt dran ist. */
+static const char *moved(int from) {
+    begin(true);
+    int cur = to_move();
+    b_printf(&g_out, ",\"amZug\":%d,\"menschAmZug\":%s,\"spielende\":%s,\"ereignisse\":", cur, cur == g_game.human ? "true" : "false",
+             g_game.over ? "true" : "false");
+    events_json(&g_out, from);
+    return finish();
+}
+
+/* --- API -------------------------------------------------------------------------------------------------------- */
+
+static void game_free(void) {
+    free(g_game.events.s);
+    free(g_game.ev_off);
+    memset(&g_game, 0, sizeof g_game);
+}
+
+const char *api_load_models(const uint8_t *policy, size_t policy_len, const uint8_t *wert, size_t wert_len) {
+    char err[300];
+    NetModel *p = netmodel_from_mem(policy, policy_len, "Policy-Netz", err, sizeof err);
+    if (!p) return fail("modell", "%s", err);
+    WertModel *w = wertmodel_from_mem(wert, wert_len, "Wertnetz", err, sizeof err);
+    if (!w) {
+        netmodel_free(p);
+        return fail("modell", "%s", err);
+    }
+    if (g_game.active) game_free();   /* die Bots der laufenden Partie zeigen auf die alten Modelle */
+    netmodel_free(g_policy);
+    wertmodel_free(g_wert);
+    g_policy = p;
+    g_wert = w;
+    begin(true);
+    b_printf(&g_out, ",\"policy\":{\"generation\":%u,\"architektur\":\"%s\"},\"wert\":{\"generation\":%u,\"architektur\":\"%s\"}",
+             p->generation, p->arch, w->generation, w->arch);
+    return finish();
+}
+
+static bool parse_seed(const JParser *j, int id, uint64_t *out) {
+    if (id < 0) return false;
+    if (j->n[id].t == J_NUM) {
+        double d = j->n[id].num;
+        if (d < 0 || d > 9007199254740991.0 || d != (double)(uint64_t)d) return false;
+        *out = (uint64_t)d;
+        return true;
+    }
+    if (j->n[id].t != J_STR || j->n[id].slen == 0 || j->n[id].slen > 20) return false;
+    uint64_t v = 0;
+    for (int i = 0; i < j->n[id].slen; i++) {
+        char c = j->n[id].s[i];
+        if (c < '0' || c > '9') return false;
+        uint64_t d = (uint64_t)(c - '0');
+        if (v > (UINT64_MAX - d) / 10) return false;
+        v = v * 10 + d;
+    }
+    *out = v;
+    return true;
+}
+
+static const char *check_rules(const JParser *j, int regeln, const Preset **out) {
+    *out = &PRESETS[0];
+    if (regeln < 0) return NULL;
+    if (j->n[regeln].t != J_OBJ) return "„regeln“ muss ein Objekt sein.";
+    int pr = j_get(j, regeln, "preset");
+    if (pr < 0) return "„regeln.preset“ fehlt.";
+    *out = NULL;
+    for (size_t i = 0; i < sizeof PRESETS / sizeof PRESETS[0]; i++)
+        if (j_is(j, pr, PRESETS[i].name)) *out = &PRESETS[i];
+    if (!*out) return "Unbekanntes Regel-Preset. Diese Version kennt nur „25-jahre-hausregel“.";
+    int va = j_get(j, regeln, "varianten");
+    if (va >= 0 && (j->n[va].t != J_ARR || j->n[va].child >= 0)) return "Regelvarianten gibt es in dieser Version noch nicht („varianten“ muss leer sein).";
+    int sk = j_get(j, regeln, "sonderkarten");
+    if (sk >= 0) {
+        if (j->n[sk].t != J_ARR) return "„sonderkarten“ muss eine Liste sein.";
+        unsigned seen = 0;
+        for (int c = j->n[sk].child; c >= 0; c = j->n[c].next) {
+            int k = -1;
+            for (int i = 0; i < 7; i++)
+                if (j_is(j, c, SPECIAL_NAMES[i])) k = i;
+            if (k < 0 || (seen >> k & 1)) return "„sonderkarten“ enthält einen unbekannten oder doppelten Namen.";
+            seen |= 1u << k;
+        }
+        if (seen != SPECIAL_MASK_ALL)
+            return "Dieses Preset spielt mit allen sieben Sonderkarten; eine Auswahl gibt es in dieser Version noch nicht.";
+    }
+    return NULL;
+}
+
+const char *api_new_game(const char *config_json) {
+    static JParser j;
+    memset(&j, 0, sizeof j);
+    j.p = config_json ? config_json : "";
+    int root = j_value(&j, 0);
+    j_ws(&j);
+    if (root < 0 || j.err || *j.p || j.n[root].t != J_OBJ) return fail("konfiguration", "Die Konfiguration ist kein gültiges JSON-Objekt.");
+    int sp = j_get(&j, root, "spieler");
+    if (sp < 0 || j.n[sp].t != J_NUM || j.n[sp].num != (int)j.n[sp].num || j.n[sp].num < MIN_PLAYERS || j.n[sp].num > MAX_PLAYERS)
+        return fail("konfiguration", "„spieler“ muss eine Zahl von 3 bis 6 sein.");
+    int players = (int)j.n[sp].num;
+    int human = 0, hm = j_get(&j, root, "mensch");
+    if (hm >= 0) {
+        if (j.n[hm].t != J_NUM || j.n[hm].num != (int)j.n[hm].num || j.n[hm].num < 0 || j.n[hm].num >= players)
+            return fail("konfiguration", "„mensch“ muss ein Sitz von 0 bis %d sein.", players - 1);
+        human = (int)j.n[hm].num;
+    }
+    uint64_t seed;
+    if (!parse_seed(&j, j_get(&j, root, "seed"), &seed))
+        return fail("konfiguration", "„seed“ fehlt oder ist ungültig (ganze Zahl ab 0; größer als 2^53 als Text).");
+    const Preset *preset;
+    const char *why = check_rules(&j, j_get(&j, root, "regeln"), &preset);
+    if (why) return fail("regeln", "%s", why);
+
+    char level[MAX_PLAYERS][64];
+    int st = j_get(&j, root, "stufen");
+    int nlev = 0, cur = -1;
+    if (st < 0) {
+        for (int p = 0; p < players; p++) snprintf(level[p], sizeof level[p], "leicht");
+    } else if (j.n[st].t == J_STR) {
+        for (int p = 0; p < players; p++) j_copy(&j, st, level[p], sizeof level[p]);
+    } else if (j.n[st].t == J_ARR) {
+        for (cur = j.n[st].child; cur >= 0; cur = j.n[cur].next) nlev++;
+        if (nlev != players - 1) return fail("konfiguration", "„stufen“ braucht %d Einträge (einen je Bot) oder einen Text für alle.", players - 1);
+        cur = j.n[st].child;
+        for (int p = 0; p < players; p++) {
+            if (p == human) continue;
+            if (j.n[cur].t != J_STR) return fail("konfiguration", "Jede Stufe muss ein Text sein.");
+            j_copy(&j, cur, level[p], sizeof level[p]);
+            cur = j.n[cur].next;
+        }
+    } else {
+        return fail("konfiguration", "„stufen“ muss ein Text oder eine Liste sein.");
+    }
+
+    SeatBot bots[MAX_PLAYERS];
+    BotModels models = {g_policy, g_wert};
+    for (int p = 0; p < players; p++) {
+        if (p == human) continue;
+        const char *spec = level[p];
+        for (size_t i = 0; i < sizeof LEVELS / sizeof LEVELS[0]; i++) {
+            if (strcmp(level[p], LEVELS[i].stufe) != 0) continue;
+            if (LEVELS[i].needs_models && (!g_policy || !g_wert))
+                return fail("modell", "Die Stufe „%s“ braucht die Modelle (erst api_load_models).", LEVELS[i].stufe);
+            spec = LEVELS[i].spec;
+        }
+        char err[300];
+        if (!bot_create_with(spec, BOT_FOR_SOLO, &models, &bots[p], err, sizeof err)) return fail("stufe", "Sitz %d: %s", p, err);
+    }
+
+    game_free();
+    Game *g = &g_game;
+    g->players = players;
+    g->human = human;
+    g->preset = preset;
+    g->seed = seed;
+    memcpy(g->bots, bots, sizeof bots);
+    memcpy(g->level, level, sizeof level);
+    RuleConfig cfg = preset->config(players);
+    uint64_t fd = seed;
+    int first_dealer = (int)(splitmix64_next(&fd) % (uint64_t)players);
+    if (sim_init(&g->sim, &cfg, first_dealer, seed, (1u << players) - 1) != SETUP_OK) return fail("intern", "Partie lässt sich nicht anlegen.");
+    for (int p = 0; p < players; p++) {
+        uint64_t x = seed ^ (0xA24BAED4963EE407ULL * (uint64_t)(p + 1));   /* wie im CLI-Solo-Modus: fest je Platz */
+        rng_seed(&g->rng[p], splitmix64_next(&x));
+    }
+    if (!sim_start_round(&g->sim)) return fail("intern", "Runde lässt sich nicht austeilen.");
+    g->active = true;
+    emit_round_start();
+    begin(true);
+    b_printf(&g_out, ",\"amZug\":%d,\"menschAmZug\":%s", to_move(), to_move() == human ? "true" : "false");
+    return finish();
+}
+
+static void rules_json(Buf *b) {
+    b_puts(b, "{\"preset\":");
+    b_str(b, g_game.preset->name);
+    const RuleConfig *c = &g_game.sim.g.cfg;
+    b_printf(b, ",\"hausregel\":%s,\"varianten\":[],\"sonderkarten\":[", c->house_rule ? "true" : "false");
+    for (int i = 0, k = 0; i < 7; i++)
+        if (c->special_mask >> i & 1) b_printf(b, "%s\"%s\"", k++ ? "," : "", SPECIAL_NAMES[i]);
+    b_puts(b, "]}");
+}
+
+const char *api_state(void) {
+    Game *g = &g_game;
+    if (!g->active) return fail("keine_partie", "Es läuft keine Partie (erst api_new_game).");
+    const InfoState *is = &g->sim.info[g->human];
+    int n = g->players;
+    begin(true);
+    b_printf(&g_out, ",\"spieler\":%d,\"mensch\":%d,\"runde\":%d,\"runden\":%d,\"geber\":%d", n, g->human, is->round, g->sim.g.rounds_total,
+             is->dealer);
+    b_printf(&g_out, ",\"phase\":\"%s\",\"amZug\":%d,\"menschAmZug\":%s,\"spielende\":%s", g->over ? "spielende" : phase_key(is->phase), to_move(),
+             to_move() == g->human ? "true" : "false", g->over ? "true" : "false");
+    b_puts(&g_out, ",\"regeln\":");
+    rules_json(&g_out);
+    b_puts(&g_out, ",\"teilnehmer\":[");
+    for (int p = 0; p < n; p++) {
+        b_printf(&g_out, "%s{\"sitz\":%d,\"mensch\":%s", p ? "," : "", p, p == g->human ? "true" : "false");
+        if (p != g->human) {
+            char label[96];
+            bot_label(&g->bots[p].bot, label, sizeof label);
+            b_puts(&g_out, ",\"stufe\":");
+            b_str(&g_out, g->level[p]);
+            b_puts(&g_out, ",\"bot\":");
+            b_str(&g_out, label);
+        }
+        b_puts(&g_out, "}");
+    }
+    int total[MAX_PLAYERS];
+    for (int p = 0; p < n; p++) total[p] = g->sim.g.points[p];
+    b_puts(&g_out, "],\"punkte\":");
+    ints_json(&g_out, total, n);
+    if (g->over) {
+        unsigned m = game_winner_mask(&g->sim.g);
+        b_puts(&g_out, ",\"sieger\":[");
+        for (int p = 0, k = 0; p < n; p++)
+            if (m >> p & 1) b_printf(&g_out, "%s%d", k++ ? "," : "", p);
+        b_puts(&g_out, "]");
+        return finish();
+    }
+    b_puts(&g_out, ",\"trumpfkarte\":");
+    card_json(&g_out, is->trump_card, -1, false);
+    b_puts(&g_out, ",\"trumpf\":");
+    trump_json(&g_out, is->phase, is->trump);
+    if (is->werewolf_player != NO_PLAYER) b_printf(&g_out, ",\"werwolf\":%d", is->werewolf_player);
+    else b_puts(&g_out, ",\"werwolf\":null");
+    b_puts(&g_out, ",\"hand\":[");
+    Card c;
+    int k = 0;
+    CS_FOREACH(c, is->hand) {
+        if (k++) b_puts(&g_out, ",");
+        card_json(&g_out, c, -1, false);
+    }
+    b_puts(&g_out, "],\"weitergabe\":");
+    card_json(&g_out, is->pass_pick, -1, false);
+    b_puts(&g_out, ",\"ansagen\":[");
+    for (int p = 0; p < n; p++) {
+        if (p) b_puts(&g_out, ",");
+        if (is->bids[p] < 0) b_puts(&g_out, "null");
+        else b_printf(&g_out, "%d", is->bids[p]);
+    }
+    int won[MAX_PLAYERS], now[MAX_PLAYERS];
+    for (int p = 0; p < n; p++) won[p] = is->tricks_won[p];
+    infostate_scores(is, now);
+    b_puts(&g_out, "],\"stiche\":");
+    ints_json(&g_out, won, n);
+    b_puts(&g_out, ",\"rundenstand\":");
+    ints_json(&g_out, now, n);
+    b_printf(&g_out, ",\"stich\":{\"eroeffner\":%d,\"farbe\":", is->leader);
+    if (is->trick_suit == SUIT_NONE) b_puts(&g_out, "null");
+    else b_printf(&g_out, "\"%s\"", SUIT_KEYS[is->trick_suit]);
+    b_printf(&g_out, ",\"frei\":%s,\"karten\":[", is->trick_free ? "true" : "false");
+    for (int i = 0; i < is->trick_len; i++) {
+        b_printf(&g_out, "%s{\"spieler\":%d,\"karte\":", i ? "," : "", (is->leader + i) % n);
+        card_json(&g_out, is->trick_card[i], is->trick_var[i], true);
+        b_puts(&g_out, "}");
+    }
+    b_puts(&g_out, "]},\"letzterStich\":");
+    if (is->tricks_played == 0) {
+        b_puts(&g_out, "null");
+    } else {
+        const TrickRecord *t = &is->tricks[is->tricks_played - 1];
+        b_printf(&g_out, "{\"eroeffner\":%d,\"gewinner\":%d,\"bombe\":%s,\"karten\":[", t->leader, t->winner, t->bombed ? "true" : "false");
+        for (int i = 0; i < n; i++) {
+            b_printf(&g_out, "%s{\"spieler\":%d,\"karte\":", i ? "," : "", (t->leader + i) % n);
+            card_json(&g_out, t->cards[i], t->vars[i], true);
+            b_puts(&g_out, "}");
+        }
+        b_puts(&g_out, "]}");
+    }
+    return finish();
+}
+
+static void action_json(Buf *b, Action a, int phase, int bid_now) {
+    int id = action_to_index(a);
+    char text[96];
+    const char *typ = "karte";
+    switch (a.type) {
+    case ACT_PLAY:
+        if (a.card == CARD_JUGGLER || a.card == CARD_CLOUD) snprintf(text, sizeof text, "%s als %s spielen", card_name(a.card), suit_name(a.arg));
+        else if (a.card == CARD_SHAPESHIFTER) snprintf(text, sizeof text, "Gestaltwandler als %s spielen", a.arg == GW_AS_JESTER ? "Narr" : "Wizard");
+        else snprintf(text, sizeof text, "%s spielen", card_name(a.card));
+        break;
+    case ACT_TRUMP:
+        typ = phase == PHASE_WEREWOLF_CHOICE ? "werwolf" : "trumpf";
+        if (a.arg == TRUMP_ARG_NONE) snprintf(text, sizeof text, "Kein Trumpf");
+        else snprintf(text, sizeof text, "Trumpf %s", suit_name(a.arg));
+        break;
+    case ACT_PASS:
+        typ = "weitergabe";
+        snprintf(text, sizeof text, "%s weitergeben", card_name(a.card));
+        break;
+    case ACT_CLOUD:
+        typ = "wolke";
+        snprintf(text, sizeof text, "Ansage %s auf %d", a.arg > 0 ? "erhöhen" : "senken", bid_now + a.arg);
+        break;
+    case ACT_BID:
+        typ = "ansage";
+        snprintf(text, sizeof text, a.arg == 1 ? "1 Stich ansagen" : "%d Stiche ansagen", a.arg);
+        break;
+    default: snprintf(text, sizeof text, "?"); break;
+    }
+    b_printf(b, "{\"id\":%d,\"typ\":\"%s\",\"text\":", id, typ);
+    b_str(b, text);
+    if (a.type == ACT_PLAY || a.type == ACT_PASS) {
+        b_puts(b, ",\"karte\":");
+        card_json(b, a.card, a.arg, a.type == ACT_PLAY);
+    }
+    if (a.type == ACT_TRUMP) {
+        b_puts(b, ",\"trumpf\":");
+        trump_json(b, PHASE_BIDDING, a.arg == TRUMP_ARG_NONE ? SUIT_NONE : a.arg);
+    }
+    if (a.type == ACT_BID) b_printf(b, ",\"wert\":%d", a.arg);
+    if (a.type == ACT_CLOUD) b_printf(b, ",\"delta\":%d", a.arg);
+    b_puts(b, "}");
+}
+
+const char *api_legal(void) {
+    Game *g = &g_game;
+    if (!g->active) return fail("keine_partie", "Es läuft keine Partie (erst api_new_game).");
+    const InfoState *is = &g->sim.info[g->human];
+    Action legal[MAX_LEGAL_ACTIONS];
+    int n = to_move() == g->human ? infostate_legal_own_actions(is, legal) : 0;
+    begin(true);
+    b_printf(&g_out, ",\"menschAmZug\":%s,\"phase\":\"%s\",\"aktionen\":[", n > 0 ? "true" : "false",
+             g->over ? "spielende" : phase_key(is->phase));
+    int bid_now = is->phase == PHASE_CLOUD_ADJUST ? is->bids[is->leader] : 0;
+    for (int i = 0; i < n; i++) {
+        if (i) b_puts(&g_out, ",");
+        action_json(&g_out, legal[i], is->phase, bid_now);
+    }
+    b_puts(&g_out, "],\"gesperrt\":[");
+    if (n > 0 && is->phase == PHASE_BIDDING) {
+        int sum = 0;
+        for (int p = 0; p < g->players; p++)
+            if (is->bids[p] >= 0) sum += is->bids[p];
+        for (int b = 0, k = 0; b <= is->round; b++) {
+            bool ok = false;
+            for (int i = 0; i < n; i++) ok |= legal[i].arg == b;
+            if (ok) continue;
+            b_printf(&g_out, "%s{\"typ\":\"ansage\",\"wert\":%d,\"grund\":", k++ ? "," : "", b);
+            char why[160];
+            snprintf(why, sizeof why, "Hausregel: Die Summe aller Ansagen darf nicht %d (die Zahl der Stiche) ergeben; bisher angesagt: %d.",
+                     is->round, sum);
+            b_str(&g_out, why);
+            b_puts(&g_out, "}");
+        }
+    }
+    b_puts(&g_out, "]");
+    return finish();
+}
+
+const char *api_apply(int aktion) {
+    Game *g = &g_game;
+    if (!g->active) return fail("keine_partie", "Es läuft keine Partie (erst api_new_game).");
+    if (g->over) return fail("spiel_vorbei", "Die Partie ist beendet.");
+    if (to_move() != g->human) return fail("nicht_am_zug", "Du bist nicht am Zug (Spieler %d ist dran).", to_move());
+    Action a = action_from_index(aktion);
+    Action legal[MAX_LEGAL_ACTIONS];
+    int n = infostate_legal_own_actions(&g->sim.info[g->human], legal);
+    bool found = false;
+    for (int i = 0; i < n; i++) found |= a.type != ACT_NONE && action_equal(legal[i], a);
+    if (!found || !round_is_legal(&g->sim.r, a)) return fail("illegale_aktion", "Die Aktion %d ist jetzt nicht erlaubt.", aktion);
+    int from = g->ev_n;
+    RoundEvent ev;
+    if (!sim_step(&g->sim, a, &ev)) return fail("intern", "Interner Fehler beim Ausführen.");
+    emit_action(&ev);
+    if (!advance()) return fail("intern", "Runde lässt sich nicht austeilen.");
+    return moved(from);
+}
+
+const char *api_bot_step(void) {
+    Game *g = &g_game;
+    if (!g->active) return fail("keine_partie", "Es läuft keine Partie (erst api_new_game).");
+    if (g->over) return fail("spiel_vorbei", "Die Partie ist beendet.");
+    int p = to_move();
+    if (p == g->human) return fail("mensch_am_zug", "Der Mensch ist am Zug.");
+    Action a = seatbot_choose(&g->bots[p], &g->sim.r, &g->sim.info[p], &g->rng[p]);
+    if (!round_is_legal(&g->sim.r, a)) return fail("intern", "Bot auf Sitz %d wählte eine illegale Aktion.", p);
+    int from = g->ev_n;
+    RoundEvent ev;
+    if (!sim_step(&g->sim, a, &ev)) return fail("intern", "Interner Fehler beim Ausführen.");
+    emit_action(&ev);
+    if (!advance()) return fail("intern", "Runde lässt sich nicht austeilen.");
+    return moved(from);
+}
+
+const char *api_events_since(int n) {
+    if (!g_game.active) return fail("keine_partie", "Es läuft keine Partie (erst api_new_game).");
+    if (n < 0 || n > g_game.ev_n) return fail("bereich", "Ereignisnummer %d außerhalb 0 bis %d.", n, g_game.ev_n);
+    begin(true);
+    b_printf(&g_out, ",\"anzahl\":%d,\"ereignisse\":", g_game.ev_n);
+    events_json(&g_out, n);
+    return finish();
+}
+
+const char *api_sha256(const uint8_t *data, size_t len) {
+    Sha256 s;
+    uint8_t d[32];
+    char hex[65];
+    sha256_init(&s);
+    sha256_update(&s, data, len);
+    sha256_final(&s, d);
+    sha256_hex(d, hex);
+    begin(true);
+    b_printf(&g_out, ",\"sha256\":\"%s\"", hex);
+    return finish();
+}
