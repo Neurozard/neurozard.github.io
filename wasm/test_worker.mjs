@@ -47,7 +47,12 @@ function startWorker() {
   const w = new Worker(new URL('./worker.js', import.meta.url), { workerData: { simd } });
   let next = 0;
   const pending = new Map();
+  const fortschritt = [];
   w.on('message', (m) => {
+    if (m.fortschritt) {
+      fortschritt.push(m.fortschritt.geladen);
+      return;
+    }
     pending.get(m.id)(m.antwort);
     pending.delete(m.id);
   });
@@ -56,7 +61,7 @@ function startWorker() {
     pending.set(id, resolve);
     w.postMessage({ ...msg, id });
   });
-  return { send, stop: () => w.terminate() };
+  return { send, fortschritt, stop: () => w.terminate() };
 }
 
 let rng = seed >>> 0 || 1;
@@ -75,9 +80,22 @@ function random(n) {
   await w.stop();
 }
 
+// Fehlende Datei
+{
+  const w = startWorker();
+  const r = await w.send({ typ: 'init', modelle: `${base}/fehlt/` });
+  check(!r.ok && r.fehler.code === 'laden', `fehlende Modelle: ${JSON.stringify(r)}`);
+  await w.stop();
+}
+
 const w = startWorker();
-const init = await w.send({ typ: 'init', modelle: `${base}/models/` });
+// Wie die Oberfläche: erst nur die Engine, eine Partie „leicht“ beginnen, dann die Modelle nachladen.
+check((await w.send({ typ: 'engine' })).ok, 'engine');
+check((await w.send({ typ: 'newGame', config: { spieler: 3, seed } })).ok, 'leicht ohne Modelle');
+const init = await w.send({ typ: 'init', modelle: `${base}/models/`, fortschritt: true });
 check(init.ok && init.protokoll === 1, `init: ${JSON.stringify(init)}`);
+check(w.fortschritt.length > 0, 'Fortschritt gemeldet');
+check((await w.send({ typ: 'state' })).ok, 'laufende Partie bleibt beim ersten Laden');
 console.log(`init: ${JSON.stringify(init.zeiten)} Policy ${init.policy?.architektur}, Wertnetz ${init.wert?.architektur}`);
 
 const bad = await w.send({ typ: 'newGame', config: { spieler: 6, seed, regeln: { preset: 'klassisch' } } });

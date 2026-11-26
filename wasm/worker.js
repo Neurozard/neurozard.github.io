@@ -46,10 +46,42 @@ async function sha256(bytes) {
   return withBytes([bytes], ([p]) => call('sha256', p, bytes.length).sha256);
 }
 
-async function fetchBytes(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
-  return new Uint8Array(await r.arrayBuffer());
+class Ladefehler extends Error {}
+
+async function fetchOk(url) {
+  let r;
+  try {
+    r = await fetch(url);
+  } catch (e) {
+    throw new Ladefehler(`${url.pathname}: ${e.message}`);
+  }
+  if (!r.ok) throw new Ladefehler(`${url.pathname}: HTTP ${r.status}`);
+  return r;
+}
+
+// Liest den Körper stückweise und meldet jedes Stück (Fortschrittsanzeige).
+async function fetchBytes(url, onChunk) {
+  const r = await fetchOk(url);
+  const parts = [];
+  let length = 0;
+  try {
+    for (const reader = r.body.getReader(); ;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+      length += value.length;
+      onChunk(value.length);
+    }
+  } catch (e) {
+    throw new Ladefehler(`${url.pathname}: ${e.message}`);
+  }
+  const bytes = new Uint8Array(length);
+  let at = 0;
+  for (const p of parts) {
+    bytes.set(p, at);
+    at += p.length;
+  }
+  return bytes;
 }
 
 function parseSums(text) {
@@ -61,8 +93,17 @@ function parseSums(text) {
   return sums;
 }
 
-async function init(msg) {
-  const t0 = performance.now();
+let engineReady = null;
+
+function loadEngine() {
+  engineReady ||= startEngine().catch((e) => {
+    engineReady = null;
+    throw e;
+  });
+  return engineReady;
+}
+
+async function startEngine() {
   engine = await createEngine();
   const s = 'string';
   const n = 'number';
@@ -76,17 +117,28 @@ async function init(msg) {
     events_since: engine.cwrap('api_events_since', s, [n]),
     sha256: engine.cwrap('api_sha256', s, [n, n]),
   };
+}
+
+async function init(msg) {
+  const t0 = performance.now();
+  await loadEngine();
   const base = new URL(msg.modelle || '../models/', import.meta.url);
   const policyName = msg.policy || 'gen004.wznn';
   const wertName = msg.wert || 'wert006.wznn';
   const tStart = performance.now();
+  let geladen = 0;
+  let gemeldet = 0;
+  const onChunk = (bytes) => {
+    geladen += bytes;
+    const now = performance.now();
+    if (!msg.fortschritt || now - gemeldet < 100) return;
+    gemeldet = now;
+    port.postMessage({ id: msg.id, fortschritt: { geladen } });
+  };
   const [sumsText, policy, wert] = await Promise.all([
-    fetch(new URL('SHA256SUMS', base)).then((r) => {
-      if (!r.ok) throw new Error(`SHA256SUMS: HTTP ${r.status}`);
-      return r.text();
-    }),
-    fetchBytes(new URL(policyName, base)),
-    fetchBytes(new URL(wertName, base)),
+    fetchOk(new URL('SHA256SUMS', base)).then((r) => r.text()),
+    fetchBytes(new URL(policyName, base), onChunk),
+    fetchBytes(new URL(wertName, base), onChunk),
   ]);
   const tFetch = performance.now();
   const sums = parseSums(sumsText);
@@ -113,6 +165,11 @@ async function init(msg) {
 }
 
 async function handle(msg) {
+  if (msg.typ === 'engine') {
+    const t = performance.now();
+    await loadEngine();
+    return { protokoll: 1, ok: true, dauerMs: performance.now() - t };
+  }
   if (msg.typ === 'init') return init(msg);
   if (!api) return { protokoll: 1, ok: false, fehler: { code: 'keine_engine', text: 'Erst init senden.' } };
   switch (msg.typ) {
@@ -134,7 +191,10 @@ async function handle(msg) {
 function onMessage(msg) {
   setup.then(() => handle(msg)).then(
     (antwort) => port.postMessage({ id: msg.id, antwort }),
-    (e) => port.postMessage({ id: msg.id, antwort: { protokoll: 1, ok: false, fehler: { code: 'intern', text: String(e && e.message || e) } } }),
+    (e) => {
+      const code = e instanceof Ladefehler ? 'laden' : 'intern';
+      port.postMessage({ id: msg.id, antwort: { protokoll: 1, ok: false, fehler: { code, text: String(e && e.message || e) } } });
+    },
   );
 }
 

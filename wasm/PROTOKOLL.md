@@ -9,8 +9,9 @@ engine.postMessage({ id: 1, typ: 'init' });
 engine.onmessage = (e) => { const { id, antwort } = e.data; /* … */ };
 ```
 
-Jede Nachricht hat eine frei gewählte `id`; die Antwort kommt als `{id, antwort}` zurück. Der Worker bearbeitet eine Nachricht nach
-der anderen; ein `botStep` mit Zeitbudget blockiert ihn so lange (schwer: etwa 500 ms).
+Jede Nachricht hat eine frei gewählte `id`; die Antwort kommt als `{id, antwort}` zurück. Während `init` lädt, beantwortet der
+Worker weitere Nachrichten; Aufrufe der Engine selbst laufen nacheinander, ein `botStep` mit Zeitbudget blockiert ihn so lange
+(schwer: etwa 500 ms).
 
 Jede `antwort` enthält `protokoll` (diese Version: 1) und `ok`. Bei `ok: false` steht der Grund in
 `fehler: {code, text}`; `text` ist deutsch und kann angezeigt werden.
@@ -19,6 +20,7 @@ Jede `antwort` enthält `protokoll` (diese Version: 1) und `ok`. Bei `ok: false`
 | --- | --- |
 | `pruefsumme` | Modelldatei fehlt in `models/SHA256SUMS` oder ihr SHA-256 passt nicht |
 | `modell` | Modelldatei unlesbar oder falscher Typ; Stufe mit Netz ohne geladene Modelle |
+| `laden` | eine Modelldatei oder `SHA256SUMS` ließ sich nicht holen (Netz, HTTP-Status) |
 | `konfiguration` | `newGame`: Konfiguration ungültig |
 | `regeln` | `newGame`: Preset unbekannt, Varianten oder Sonderkarten-Auswahl (gibt es in Version 1 noch nicht) |
 | `stufe` | `newGame`: Stufe bzw. Bot-Angabe unbekannt |
@@ -31,13 +33,22 @@ Jede `antwort` enthält `protokoll` (diese Version: 1) und `ok`. Bei `ok: false`
 
 ## Nachrichten
 
+### `engine` (P-09)
+
+`{typ: 'engine'}`
+
+Lädt nur `engine.wasm`; danach gehen Partien ohne Netz (leicht). Antwort: `dauerMs`.
+
 ### `init` (P-08, P-09)
 
-`{typ: 'init', modelle?: '../models/', policy?: 'gen004.wznn', wert?: 'wert006.wznn'}`
+`{typ: 'init', modelle?: '../models/', policy?: 'gen004.wznn', wert?: 'wert006.wznn', fortschritt?: true}`
 
 Lädt `engine.wasm`, holt `SHA256SUMS` und beide Modelle per `fetch` (relativ zu `worker.js`), prüft die SHA-256-Summen
 (`crypto.subtle`; ohne sicheren Kontext, z. B. `http://` im WLAN, rechnet die Engine selbst) und übergibt die Modelle der Engine.
 Antwort: `policy: {generation, architektur}`, `wert: {…}`, `zeiten: {engineMs, ladenMs, hashMs, parsenMs, gesamtMs}`.
+
+Mit `fortschritt: true` kommen vor der Antwort Zwischenmeldungen `{id, fortschritt: {geladen}}` (Byte beider Modelle, bisher
+gelesen). Das erste Laden lässt eine laufende Partie ohne Netz stehen; erneutes Laden beendet die Partie.
 
 ### `newGame` (P-01, P-02, P-05)
 
@@ -95,17 +106,18 @@ Sicht des Menschen, nie die Karten anderer Spieler:
 | `sieger` | nur nach dem Ende |
 
 Karte: `{id, code, name}` mit `id` 0–66 (`engine/RULES.md` R-02), `code` in Kurznotation (`y10`, `W`, `JO:r`), `name` deutsch
-(„Gelb 10“, „Wizard“). Gespielte Jongleur/Wolke haben `farbe`, ein gespielter Gestaltwandler `als: 'wizard' | 'narr'`.
+(„Gelb 10“, „Zauberer“). Gespielte Jongleur/Wolke haben `farbe`, ein gespielter Gestaltwandler `als: 'wizard' | 'narr'`.
 
 ### `legal` (P-04)
 
-`aktionen`: alle legalen Aktionen des Menschen (leer, wenn er nicht dran ist), je `{id, typ, text, …}`:
+`aktionen`: alle legalen Aktionen des Menschen (leer, wenn er nicht dran ist), je `{id, typ, text, …}`. Die vier Zauberer und die
+vier Narren sind gleichwertig; eine Aktion nennt nur eines der Exemplare. Karten mit gleichem `name` gehören zur selben Aktion.
 
 | `typ` | Zusatzfelder | Beispiel `text` |
 | --- | --- | --- |
 | `karte` | `karte` (mit `farbe` bzw. `als` bei Jongleur, Wolke, Gestaltwandler: je Farbe/Seite eine eigene Aktion) | „Gelb 10 spielen“, „Jongleur als Rot spielen“ |
 | `ansage` | `wert` | „2 Stiche ansagen“ |
-| `trumpf` | `trumpf` (Geber nach aufgedecktem Wizard/Sonderkarte) | „Trumpf Grün“ |
+| `trumpf` | `trumpf` (Geber nach aufgedecktem Zauberer/Sonderkarte) | „Trumpf Grün“ |
 | `werwolf` | `trumpf` (auch `kein`) | „Kein Trumpf“ |
 | `weitergabe` | `karte` | „Blau 3 weitergeben“ |
 | `wolke` | `delta` (+1/−1) | „Ansage erhöhen auf 3“ |
@@ -137,6 +149,13 @@ Rundenwechsel geschehen automatisch: Nach dem letzten Stich folgen `rundenende` 
 | `wolke` | `spieler`, `delta`, `ansage` (neu) |
 | `rundenende` | `runde`, `ansagen`, `stiche`, `punkte` (der Runde), `gesamt` |
 | `spielende` | `gesamt`, `sieger` |
+
+## Prüfung der Stufe „schwer“
+
+Stand W2: `schwer` ist die Suche mit 500 ms je Entscheidung, Policy-Prior `gen004` (k = 4, Masse 0,9) und Wertnetz `wert006`
+(ein Stich Heuristik, dann Wertnetz; nur im Kartenspiel, Ansage und Trumpfwahl per Rollout). Das ist die stärkste geprüfte
+Konfiguration; geändert wurde nichts. Belegt durch `bot_create_with` (`engine/bots/bot.c`: Solo-Bots bekommen beide Modelle) und
+den Anzeigenamen „Such 500ms +Wert(S) +Prior“ in `state.teilnehmer`, den `tests/test_api.c` prüft.
 
 ## Tests
 
