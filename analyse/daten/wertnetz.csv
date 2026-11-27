@@ -1,0 +1,6 @@
+generation,datum,netz,rmse_punkte,rmse_naiv,status
+3,2026-11-23,wert003,24.343,32.36,uebernommen
+4,2026-11-24,wert004,23.847,32.54,uebernommen
+5,2026-11-25,wert005,23.480,32.60,uebernommen
+6,2026-11-26,wert006,23.141,32.59,uebernommen
+7,2026-11-27,wert007,22.912,32.55,verworfen
