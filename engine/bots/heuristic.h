@@ -1,7 +1,7 @@
 /* Regelbasierter Heuristik-Bot. Er sieht nur den InfoState seines Platzes.
  *
- * Alle Zahlenwerte stehen in `HeuParams` (Defaults in `heuristic_params_default`), damit sie später getunt werden
- * können. Die Entscheidung ist deterministisch (kein Zufall); Gleichstände entscheidet die niedrigere Aktion.
+ * Alle Zahlenwerte stehen in `HeuParams` (Defaults über `heuristic_params_ref`). Die Entscheidung
+ * ist deterministisch (kein Zufall); Gleichstände entscheidet die niedrigere Aktion.
  *
  * Idee: Für jede Karte wird die Chance geschätzt, den Stich zu gewinnen (`pot`: wie stark ist die Karte im Mittel,
  * `win_prob`: gewinnt sie diesen Stich). Beides rechnet mit den unbekannten Karten (`unknown`), den sicher bekannten
@@ -34,15 +34,14 @@ typedef struct {
     double pass_surplus;    /* Weitergabe: ab diesem Überschuss an Stichchancen wird eine starke Karte abgegeben */
 } HeuParams;
 
-HeuParams heuristic_params_default(void);
-/* Dieselben Defaults als unveränderlicher Wert mit fester Adresse (für `Bot.ctx`; threadsicher, ohne Initialisierung). */
+/* Die Defaults als unveränderlicher Wert mit fester Adresse (für `Bot.ctx`; threadsicher, ohne Initialisierung). */
 const HeuParams *heuristic_params_ref(void);
 
 /* Wählt eine legale Aktion für den Betrachter des InfoState (muss am Zug sein). `p` darf NULL sein (Defaults). */
 Action heuristic_choose(const HeuParams *p, const InfoState *is);
 
-/* Orakel: dieselbe Entscheidung, aber mit perfekter Information. `truth` ist der echte Rundenzustand. Nur für die
- * Bot-Vergleich gedacht (siehe bots/bot.h). */
+/* Orakel: dieselbe Entscheidung, aber mit perfekter Information. `truth` ist der echte Rundenzustand. Nur für
+ * Bot-Vergleiche (siehe bots/bot.h). */
 Action heuristic_choose_oracle(const HeuParams *p, const RoundState *truth, const InfoState *is);
 
 /* Rollout-Politik der Suche: dieselbe Entscheidung für den Spieler am Zug (`truth->current`) im echten (bzw. gezogenen)

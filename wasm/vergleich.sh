@@ -25,7 +25,7 @@ if [ "${1:-}" = "golden" ]; then
     node build/wasm/vergleich-basis.js golden 200 > $V/golden-wasm.txt
     node build/wasm/vergleich-simd.js golden 200 > $V/golden-simd.txt
     for v in wasm simd; do
-        grep -v '^#' wasm/golden/gen004-wert006.sha256 | cmp - $V/golden-$v.txt
+        grep -v '^#' wasm/golden/spezialist-v1.sha256 | cmp - $V/golden-$v.txt
         echo "Golden $v: alle 16 Hashes gleich"
     done
 fi

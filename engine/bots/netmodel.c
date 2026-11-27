@@ -54,7 +54,7 @@ void netmodel_free(NetModel *m) {
 
 const NetModel *netmodel_get(const char *path, char *err, size_t cap) {
     if (!path || !*path) {
-        snprintf(err, cap, "Kein Modell angegeben (z. B. modell=models/gen001.wznn).");
+        snprintf(err, cap, "Kein Modell angegeben (z. B. modell=models/netz.wznn).");
         return NULL;
     }
     if (strlen(path) >= sizeof g_cache[0].path) {
@@ -127,7 +127,7 @@ bool netmodel_current_path(char *path, size_t cap, char *err, size_t errcap) {
     size_t n = strlen(name);
     while (n && (name[n - 1] == '\n' || name[n - 1] == '\r' || name[n - 1] == ' ' || name[n - 1] == '\t')) name[--n] = 0;
     if (!n || strchr(name, '/')) {
-        snprintf(err, errcap, "„%s“ muss einen reinen Dateinamen enthalten (z. B. gen001.wznn).", idx);
+        snprintf(err, errcap, "„%s“ muss einen reinen Dateinamen enthalten (z. B. netz.wznn).", idx);
         return false;
     }
     int w = snprintf(path, cap, "%s/%s", netmodel_dir(), name);
@@ -146,30 +146,10 @@ const NetModel *netmodel_get_current(char *err, size_t cap) {
     return netmodel_get(path, err, cap);
 }
 
-bool netmodel_set_current(const char *name, char *err, size_t errcap) {
-    size_t n = name ? strlen(name) : 0;
-    if (!n || strchr(name, '/') || n < 6 || strcmp(name + n - 5, ".wznn") != 0) {
-        snprintf(err, errcap, "Erwartet wird ein Dateiname im Ordner %s mit Endung .wznn (ohne Pfad).", netmodel_dir());
-        return false;
-    }
-    char path[300], e[200];
-    snprintf(path, sizeof path, "%s/%s", netmodel_dir(), name);
-    if (!netmodel_get(path, e, sizeof e)) { snprintf(err, errcap, "%s", e); return false; }
-    char idx[300], tmp[320];
-    snprintf(idx, sizeof idx, "%s/AKTUELL", netmodel_dir());
-    snprintf(tmp, sizeof tmp, "%s.tmp", idx);
-    FILE *f = fopen(tmp, "w");
-    if (!f) { snprintf(err, errcap, "„%s“ lässt sich nicht schreiben.", tmp); return false; }
-    bool ok = fprintf(f, "%s\n", name) > 0;
-    ok = fclose(f) == 0 && ok;
-    if (!ok || rename(tmp, idx) != 0) { remove(tmp); snprintf(err, errcap, "„%s“ lässt sich nicht schreiben.", idx); return false; }
-    return true;
-}
-
 bool netmodel_policy(const NetModel *m, const InfoState *is_in, const Action *legal, int n, float *p, float *value) {
     if (n <= 0) return false;
     InfoState is = *is_in;
-    if (is.phase == PHASE_JUGGLER_PASS) is.current = is.me;   /* Am Tisch ist die Reihenfolge der Weitergaben unbekannt */
+    if (is.phase == PHASE_JUGGLER_PASS) is.current = is.me;   /* die Reihenfolge der Weitergaben ist dem Betrachter unbekannt */
     Net *c = net_clone_infer(m->net, 1);
     if (!c) return false;
     float x[FEATURE_DIM];

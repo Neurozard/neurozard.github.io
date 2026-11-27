@@ -51,7 +51,7 @@ check: $(TEST_BINS)
 
 # make test-golden: je Spielerzahl 3–6 und je Bot (heuristik, such 100 Welten, netz, such+wert+prior) 200 Runden, SHA-256 über alle
 # Aktionen und Punkte, Vergleich mit tests/golden/; einmal mit 1 und einmal mit 8 Threads.
-GOLDEN_ARGS := --policy models/gen004.wznn --wert models/wert006.wznn --datei tests/golden/gen004-wert006.sha256
+GOLDEN_ARGS := --policy models/gen007.wznn --wert models/wert006.wznn --datei tests/golden/spezialist-v1.sha256
 
 messung: $(MSG_DIR)/golden $(MSG_DIR)/vergleich
 

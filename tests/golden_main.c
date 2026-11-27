@@ -2,7 +2,7 @@
  * und Punkte. Das Programm wird nur im Messung-Build (make messung: feste Flags, -march=x86-64-v3, -ffp-contract=off) gebaut; die Hashes
  * gelten nur für dieses Binary (WebAssembly: eigene Hashes unter wasm/golden/).
  *
- *   golden --policy models/gen004.wznn --wert models/wert006.wznn [--datei tests/golden/<name>.sha256] [--threads N] [--runden 200] [--neu]
+ *   golden --policy models/gen007.wznn --wert models/wert006.wznn [--datei tests/golden/<name>.sha256] [--threads N] [--runden 200] [--neu]
  *
  * Ohne --neu werden die Hashes mit der Datei verglichen (Exit 0 = gleich, 1 = Abweichung). --neu schreibt die Datei neu.
  * Hashinhalt je (Bot, Spielerzahl): je Aktion (Platz, Typ, Karte, Arg), nach jeder Runde die Gesamtpunkte aller Plätze. Verteil-Seeds
@@ -46,7 +46,7 @@ static bool run_one(int kind, int players, int rounds, int threads, const char *
     bot_spec(kind, threads, policy, wert, spec, sizeof spec);
     SeatBot seats[MAX_PLAYERS];
     for (int p = 0; p < players; p++)
-        if (!bot_create(spec, BOT_FOR_ARENA, &seats[p], err, cap)) return false;
+        if (!bot_create(spec, BOT_FOR_VERGLEICH, &seats[p], err, cap)) return false;
     RuleConfig cfg = rule_config_default(players);
     Sha256 h;
     sha256_init(&h);

@@ -1,7 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "core/fsutil.h"
 
-#include <dirent.h>
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
@@ -44,40 +43,6 @@ void fs_tmp_discard(FILE *f, const char *tmp) {
     remove(tmp);
 }
 
-static int cmp_names(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
-
-int fs_list(const char *dir, const char *suffix, char ***names) {
-    *names = NULL;
-    DIR *d = opendir(dir);
-    if (!d) return -1;
-    int n = 0, cap = 64;
-    char **v = malloc(sizeof(char *) * (size_t)cap);
-    size_t sl = suffix ? strlen(suffix) : 0;
-    struct dirent *e;
-    while (v && (e = readdir(d))) {
-        size_t l = strlen(e->d_name);
-        if (e->d_name[0] == '.' || l < sl || (sl && strcmp(e->d_name + l - sl, suffix) != 0)) continue;
-        if (n == cap) {
-            cap *= 2;
-            char **nv = realloc(v, sizeof(char *) * (size_t)cap);
-            if (!nv) break;
-            v = nv;
-        }
-        v[n] = strdup(e->d_name);
-        if (v[n]) n++;
-    }
-    closedir(d);
-    if (!v) return -1;
-    qsort(v, (size_t)n, sizeof(char *), cmp_names);
-    *names = v;
-    return n;
-}
-
-void fs_free_names(char **names, int n) {
-    for (int i = 0; i < n; i++) free(names[i]);
-    free(names);
-}
-
 bool fs_file_exists(const char *path) {
     struct stat st;
     return stat(path, &st) == 0;
@@ -86,24 +51,6 @@ bool fs_file_exists(const char *path) {
 long long fs_file_size(const char *path) {
     struct stat st;
     return stat(path, &st) == 0 ? (long long)st.st_size : -1;
-}
-
-static uint32_t crc_table[256];
-
-__attribute__((constructor)) static void crc_table_init(void) {
-    for (uint32_t i = 0; i < 256; i++) {
-        uint32_t c = i;
-        for (int k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
-        crc_table[i] = c;
-    }
-}
-
-uint32_t crc32_update(uint32_t crc, const void *data, size_t len) {
-    const uint32_t *table = crc_table;
-    const uint8_t *p = data;
-    crc = ~crc;
-    for (size_t i = 0; i < len; i++) crc = table[(crc ^ p[i]) & 0xFF] ^ (crc >> 8);
-    return ~crc;
 }
 
 uint64_t fnv64_update(uint64_t h, const void *data, size_t len) {

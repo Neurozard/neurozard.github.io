@@ -1,4 +1,4 @@
-/* Such-Engine (RULES.md S-10 … S-19): Legalität, Determinismus, Plausibilität, Ansage-Verteilung, Zeitbudget. */
+/* Such-Engine (S-10 … S-19): Legalität, Determinismus, Plausibilität, Ansage-Verteilung, Zeitbudget. */
 #include <math.h>
 #include <stdlib.h>
 
@@ -283,7 +283,7 @@ TEST(search_options_run_and_stay_legal, "S-19") {
 TEST(search_bot_chooses_legal_actions_through_the_registry, "S-10/B-03") {
     SeatBot b;
     char err[100];
-    CHECK(bot_create("such:samples=8", BOT_FOR_ARENA, &b, err, sizeof err));
+    CHECK(bot_create("such:samples=8", BOT_FOR_VERGLEICH, &b, err, sizeof err));
     RoundState s;
     InfoState is[MAX_PLAYERS];
     start(&s, is, 3, 0, 3, "W N b5 | b9 r1 r2 | b11 g1 g2", "y7");
@@ -349,8 +349,6 @@ TEST(realistic_rollout_bids_equal_the_real_heuristic_bid, "S-12") {
     CHECK(differ_oracle > total / 20);  /* das Orakel-Gebot weicht dagegen deutlich ab */
 }
 
-/* --- ISMCTS (S-40) --------------------------------------------------------------------------------------- */
-
 static SearchResult *decide_ismcts(const SearchParams *p, const InfoState *is) {
     SearchResult *r = malloc(sizeof *r);
     CHECK(ismcts_decide(p, is, r));
@@ -403,7 +401,7 @@ TEST(ismcts_is_deterministic_and_legal_in_all_phases, "S-40/S-11") {
     }
     SeatBot bot;
     char err[100];
-    CHECK(bot_create("ismcts:samples=10", BOT_FOR_ARENA, &bot, err, sizeof err));
+    CHECK(bot_create("ismcts:samples=10", BOT_FOR_VERGLEICH, &bot, err, sizeof err));
     char lab[80];
     bot_label(&bot.bot, lab, sizeof lab);
     CHECK_EQ_STR(lab, "ISMCTS 10");

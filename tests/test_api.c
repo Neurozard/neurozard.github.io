@@ -1,6 +1,7 @@
-/* Browser-Schnittstelle (wasm/api.c, wasm/PROTOKOLL.md P-01 … P-08). */
+/* Browser-Schnittstelle (wasm/api.c, wasm/PROTOKOLL.md P-01 … P-08, P-10). */
 #define _POSIX_C_SOURCE 200809L
 #include <stdlib.h>
+#include <time.h>
 
 #include "api.c"   /* direkt eingebunden: der Test braucht die Wahrheit (g_game) für die Prüfung auf verdeckte Karten */
 #include "core/fsutil.h"
@@ -56,6 +57,8 @@ static bool loaded;
 
 static void load_test_models(void) {
     if (loaded) return;
+    /* Das erste Laden lässt eine laufende Partie ohne Netz stehen (Modelle kommen im Browser im Hintergrund). */
+    CHECK(ok(api_new_game("{\"spieler\":4,\"seed\":1,\"stufen\":\"leicht\"}")));
     fs_mkdirs(DIR);
     char err[200];
     CHECK(netfuzz_make_model(DIR "/policy.wznn", 4711, "32"));
@@ -74,6 +77,11 @@ static void load_test_models(void) {
     if (f) fclose(f);
     CHECK(error_code(api_load_models(wb, wl, pb, pl), "modell"));   /* vertauscht: klare Meldung */
     CHECK(ok(api_load_models(pb, pl, wb, wl)));
+    CHECK(ok(api_state()));
+    CHECK(ok(api_new_game("{\"spieler\":4,\"seed\":1,\"stufen\":\"schwer\"}")));
+    CHECK(has(api_state(), "\"stufe\":\"schwer\",\"bot\":\"Such 500ms +Wert(S) +Prior\""));
+    CHECK(ok(api_load_models(pb, pl, wb, wl)));   /* zweites Laden: die Bots zeigten auf die alten Modelle */
+    CHECK(error_code(api_state(), "keine_partie"));
     free(pb);
     free(wb);
     loaded = true;
@@ -137,18 +145,18 @@ static void play(const char *config, uint64_t seed, int *steps_out, char **event
             int n = legal_ids(ids);
             CHECK(n > 0);
             if (n == 0) break;
-            CHECK(error_code(api_bot_step(), "mensch_am_zug"));
+            CHECK(error_code(api_bot_step(0), "mensch_am_zug"));
             CHECK(error_code(api_apply(9999), "illegale_aktion"));
             CHECK(ok(api_apply(ids[rng_below(&rng, (uint64_t)n)])));
         } else {
             CHECK(legal_ids(ids) == 0);
             CHECK(error_code(api_apply(0), "nicht_am_zug"));
-            CHECK(ok(api_bot_step()));
+            CHECK(ok(api_bot_step(0)));
         }
         steps++;
     }
     CHECK(!leak);
-    CHECK(error_code(api_bot_step(), "spiel_vorbei"));
+    CHECK(error_code(api_bot_step(0), "spiel_vorbei"));
     CHECK(error_code(api_apply(0), "spiel_vorbei"));
     *steps_out = steps;
     *events_out = strdup(api_events_since(0));
@@ -207,7 +215,7 @@ TEST(legal_lists_types_texts_and_the_blocked_bid, "P-04") {
                 break;
             }
             if (has(l, "\"menschAmZug\":true")) break;
-            CHECK(ok(api_bot_step()));
+            CHECK(ok(api_bot_step(0)));
         }
     }
     CHECK(seen_block);
@@ -215,6 +223,39 @@ TEST(legal_lists_types_texts_and_the_blocked_bid, "P-04") {
 
 TEST(sha256_matches_the_known_value, "P-08") {
     CHECK(has(api_sha256((const uint8_t *)"abc", 3), "\"sha256\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\""));
+}
+
+/* Dauer eines Bot-Zugs in ms. Die Partie wird vorher mit schnellen Bots bis zur ersten Ansage eines Bots in Runde 6 gespielt: Dort
+ * hat die Suche mehrere Kandidaten, und das Zeitbudget endet vor der Höchstzahl der Welten. */
+static double timed_bot_step(int zeit_ms) {
+    CHECK(ok(api_new_game("{\"spieler\":4,\"seed\":21,\"stufen\":\"schwer\"}")));
+    SeatBot strong[MAX_PLAYERS];
+    memcpy(strong, g_game.bots, sizeof strong);
+    char err[200];
+    for (int p = 1; p < 4; p++) CHECK(bot_create("heuristik", BOT_FOR_SOLO, &g_game.bots[p], err, sizeof err));
+    while (!(g_game.sim.r.round == 6 && g_game.sim.r.phase == PHASE_BIDDING && to_move() != g_game.human)) {
+        if (to_move() == g_game.human) {
+            int ids[MAX_LEGAL_ACTIONS];
+            CHECK(legal_ids(ids) > 0 && ok(api_apply(ids[0])));
+        } else {
+            CHECK(ok(api_bot_step(0)));
+        }
+    }
+    memcpy(g_game.bots, strong, sizeof strong);
+    struct timespec a, b;
+    clock_gettime(CLOCK_MONOTONIC, &a);
+    CHECK(ok(api_bot_step(zeit_ms)));
+    clock_gettime(CLOCK_MONOTONIC, &b);
+    return (double)(b.tv_sec - a.tv_sec) * 1e3 + (double)(b.tv_nsec - a.tv_nsec) / 1e6;
+}
+
+TEST(thinking_time_of_the_hard_level_is_bounded, "P-10") {
+    load_test_models();
+    double low = timed_bot_step(100), high = timed_bot_step(1200), capped = timed_bot_step(60000);
+    printf("    100 → %.0f ms, 1200 → %.0f ms, 60000 → %.0f ms\n", low, high, capped);
+    CHECK(low >= API_BEDENKZEIT_MIN - 5 && low < 1150);
+    CHECK(high >= 1195);
+    CHECK(capped >= API_BEDENKZEIT_MAX - 5 && capped < 5000);
 }
 
 int main(void) {
@@ -225,5 +266,6 @@ int main(void) {
     RUN(same_seed_gives_the_same_game_and_events_since_are_consistent);
     RUN(legal_lists_types_texts_and_the_blocked_bid);
     RUN(sha256_matches_the_known_value);
+    RUN(thinking_time_of_the_hard_level_is_bounded);
     return test_report();
 }

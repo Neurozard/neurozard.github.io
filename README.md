@@ -1,29 +1,33 @@
 # Neurozard
 
-Engine für ein Stichspiel mit Sonderkarten (Original siehe Hinweis unten; 25-Jahre-Edition mit Hausregel zur Ansagesumme), gebaut
-für den Browser: Solo gegen Bots, statisch auslieferbar, ohne Server und ohne Datensammlung. Dieser Stand enthält die Engine in C,
-den WebAssembly-Build mit einer JSON-Schnittstelle für einen Web Worker und die trainierten Netze. Die Oberfläche folgt.
+Ein Stichspiel mit Ansagen und Sonderkarten (Original siehe Hinweis unten; 25-Jahre-Edition mit Hausregel zur Ansagesumme)
+gegen Computergegner, direkt im Browser: statisch ausgeliefert, ohne Server und ohne Datensammlung.
 
-Inhalt:
+Spielen: <https://neurozard.github.io/> · Quellcode: <https://github.com/neurozard/neurozard.github.io>
 
 | Pfad | Inhalt |
 | --- | --- |
-| `engine/` | Regelkern, Informationszustand, Bots (Heuristik, Netz, PIMC-Suche mit Policy-Prior und Wertnetz), Netz-Inferenz; Regeln in `engine/RULES.md` |
-| `models/` | Policy-Netz `gen004.wznn`, Wertnetz `wert006.wznn`, `SHA256SUMS`, Beschreibung in `MODELS.md` |
+| `engine/` | Regelkern, Informationszustand, Bots (Heuristik, Netz, Suche mit Policy-Prior und Wertnetz), Netz-Inferenz; Regeln in `engine/RULES.md`, Abweichungen vom Ausgangsstand in `engine/ABWEICHUNGEN.md` |
+| `models/` | Policy-Netz `gen007.wznn`, Wertnetz `wert006.wznn`, `SHA256SUMS`, Beschreibung in `MODELS.md` |
 | `wasm/` | C-API `api.c`, Web Worker `worker.js`, Protokoll `PROTOKOLL.md`, Build- und Testskripte, Messseite `bench.html` |
+| `web/` | Spieloberfläche (Vite, TypeScript, ohne Framework), Schrift Fira Sans, Browsertests |
 | `tests/` | Regel-, Szenario- und Engine-Tests (eigenes Mini-Framework `tests/test.h`) |
 
 ## Bauen und testen
 
-Nativ (C17, libc, libm, OpenMP):
+### Nativ
+
+C17, libc, libm, OpenMP.
 
 ```sh
 make test            # alle Tests, Debug-Build mit AddressSanitizer und UBSan
 make check           # voller Testumfang
-make test-golden     # Golden-Hashes (Messung-Build, Modelle aus models/)
+make test-golden     # Golden-Hashes (feste Compiler-Flags, Modelle aus models/, x86-64 mit AVX2)
 ```
 
-WebAssembly (Emscripten, Version in `wasm/EMSDK_VERSION`):
+### WebAssembly
+
+Emscripten in der Version aus `wasm/EMSDK_VERSION`.
 
 ```sh
 source ~/emsdk/emsdk_env.sh
@@ -32,7 +36,27 @@ wasm/test.sh         # alle Tests unter Node, dazu eine Partie im Worker
 make vergleich && wasm/vergleich.sh golden   # nativ gegen WebAssembly: Partien, Entscheidungen, Golden-Hashes
 ```
 
-Messen im Browser: `python3 -m http.server 8000` im Wurzelordner, dann `http://localhost:8000/wasm/bench.html`.
+### Oberfläche
+
+Node 22, nach `wasm/build.sh`. Der Build kopiert Engine, Worker und Modelle unter Namen mit Inhalts-Hash; sie liegen nicht
+doppelt im Repo.
+
+```sh
+cd web && npm ci
+npm run dev          # Entwicklungsserver
+npm run build        # Typprüfung und dist/
+npm run preview      # dist/ ausliefern
+npx playwright install chromium && npm test    # Browsertests bei 360×800 und 412×915, Prüfung von dist/
+npm run messen       # Größen, Ladezeiten, Bot-Züge „schwer“
+npm run screenshots -- <Ordner>
+```
+
+Schalter in der Adresse für Tests und Fehlersuche: `?seed=12` (feste Partie), `?pause=0` (Anzeigedauer der Ereignisse in ms),
+`?simd=0` (Build ohne SIMD).
+
+Messen der Engine im Browser: `python3 -m http.server 8000` im Wurzelordner, dann `http://localhost:8000/wasm/bench.html`.
+
+Ein Push auf `main` baut, testet und veröffentlicht die Seite (`.github/workflows/pages.yml`).
 
 ## Hinweis
 
@@ -42,4 +66,12 @@ freundlicher Genehmigung von AMIGO verwendet. Alle Grafiken sind eigene Gestaltu
 
 Code mit Unterstützung von Claude Code geschrieben; Regeln, Design, Training und Auswertung von Thomas Strauss.
 
-Lizenz: MIT (`LICENSE`).
+## Lizenz
+
+Code und Modelle stehen unter der Apache-Lizenz 2.0 (`LICENSE`, `NOTICE`). Die Schrift Fira Sans steht unter der SIL Open
+Font License 1.1 (`web/public/schrift/OFL.txt`).
+
+## Rechte am Spiel
+
+Die Lizenz gilt für Code und Modelle. Name, Regeln und Kartenbezeichnungen von Wizard gehören der AMIGO Spiel + Freizeit
+GmbH; ihre Genehmigung gilt nur für dieses Projekt. Wer es weiterverwendet, braucht eine eigene Genehmigung von AMIGO.

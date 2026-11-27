@@ -1,0 +1,95 @@
+// Prüft den fertigen Build (web/dist): Wortmarke, Bilddateien, externe Adressen, versionierte Dateinamen.
+import { createHash } from 'node:crypto';
+import { cpSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { expect, test } from '@playwright/test';
+import { erzeuge } from '../scripts/assets.mjs';
+
+const dist = fileURLToPath(new URL('../dist', import.meta.url));
+const hinweis = readFileSync(new URL('../../HINWEIS.md', import.meta.url), 'utf-8').replace(/^#.*$/m, '').trim();
+const dateien = (ordner = dist) => readdirSync(ordner, { recursive: true, withFileTypes: true })
+  .filter((e) => e.isFile())
+  .map((e) => join(e.parentPath, e.name))
+  .map((pfad) => ({ name: relative(ordner, pfad), inhalt: readFileSync(pfad) }));
+const sha256 = (inhalt) => createHash('sha256').update(inhalt).digest('hex');
+
+test('„Wizard“ steht nur im Hinweistext', () => {
+  const mitHinweis = [];
+  for (const { name, inhalt } of dateien()) {
+    let text = inhalt.toString('utf-8');
+    if (text.includes(hinweis)) {
+      mitHinweis.push(name);
+      text = text.replace(hinweis, '');
+    }
+    expect(text.includes('Wizard'), name).toBe(false);
+  }
+  expect(mitHinweis.sort()).toEqual(['NOTICE.txt', expect.stringMatching(/^assets\/index-.*\.js$/)]);
+});
+
+test('keine Bilddateien', () => {
+  const erlaubt = /\.(html|css|js|wasm|wznn|woff2)$|^(LICENSE|NOTICE|schrift\/OFL)\.txt$/;
+  for (const { name, inhalt } of dateien()) {
+    expect(name).toMatch(erlaubt);
+    expect(inhalt.toString('latin1'), name).not.toMatch(/data:image|<svg|^(\x89PNG|GIF8|\xff\xd8\xff)/);
+  }
+});
+
+test('externe Adressen sind nur die Links auf Info und Datenschutz', () => {
+  const gefunden = new Set();
+  for (const { name, inhalt } of dateien()) {
+    // Die Lizenztexte nennen Adressen, rufen aber nichts auf.
+    if (name === 'schrift/OFL.txt' || name === 'LICENSE.txt') continue;
+    for (const m of inhalt.toString('latin1').matchAll(/(?:https?|wss?):\/\/[^\s"'`<>()\\]+/g)) gefunden.add(m[0]);
+  }
+  expect([...gefunden].sort()).toEqual([
+    'https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement',
+    'https://github.com/neurozard/neurozard.github.io',
+  ]);
+});
+
+test('kein Favicon-Abruf: leeres Symbol, von der Richtlinie erlaubt', () => {
+  const html = readFileSync(join(dist, 'index.html'), 'utf-8');
+  expect(html).toContain('<link rel="icon" href="data:,">');
+  expect(html.replaceAll('&#39;', "'")).toContain("img-src 'self' data:");
+});
+
+test('Engine, Worker und Modelle tragen den Hash ihres Inhalts im Namen', () => {
+  const versioniert = dateien().filter(({ name }) => /^(wasm|models)\//.test(name));
+  expect(versioniert).toHaveLength(7);
+  for (const { name, inhalt } of versioniert) expect(name).toContain(`-${sha256(inhalt).slice(0, 10)}.`);
+});
+
+test('ein anderes Modell ändert nur seinen Dateinamen und das Manifest', async ({}, info) => {
+  const wurzel = info.outputPath('wurzel');
+  for (const f of ['wasm/worker.js', 'wasm/engine.js', 'wasm/engine.wasm', 'wasm/simd', 'models', 'LICENSE', 'NOTICE']) {
+    cpSync(fileURLToPath(new URL(`../../${f}`, import.meta.url)), join(wurzel, f), { recursive: true });
+  }
+  const lauf = async (name) => {
+    const ziel = info.outputPath(name);
+    const manifest = info.outputPath(`${name}.ts`);
+    await erzeuge({ wurzel, ziel, manifest });
+    return {
+      namen: dateien(ziel).map((d) => `${d.name} ${sha256(d.inhalt)}`).sort(),
+      manifest: JSON.parse(readFileSync(manifest, 'utf-8').match(/= (\{.*\}) as const/s)[1]),
+    };
+  };
+  const vorher = await lauf('vorher');
+
+  const modell = join(wurzel, 'models/gen007.wznn');
+  const inhalt = readFileSync(modell);
+  const alt = sha256(inhalt);
+  inhalt[inhalt.length - 1] ^= 1;
+  writeFileSync(modell, inhalt);
+  await expect(lauf('ohne-summe')).rejects.toThrow('SHA256SUMS');
+  const summen = join(wurzel, 'models/SHA256SUMS');
+  writeFileSync(summen, readFileSync(summen, 'utf-8').replace(alt, sha256(inhalt)));
+  const nachher = await lauf('nachher');
+
+  const weg = vorher.namen.filter((n) => !nachher.namen.includes(n));
+  const neu = nachher.namen.filter((n) => !vorher.namen.includes(n));
+  expect(weg).toEqual([expect.stringContaining(vorher.manifest.policy.url)]);
+  expect(neu).toEqual([expect.stringContaining(nachher.manifest.policy.url)]);
+  expect(nachher.manifest.policy.url).not.toBe(vorher.manifest.policy.url);
+  expect({ ...nachher.manifest, policy: null }).toEqual({ ...vorher.manifest, policy: null });
+});

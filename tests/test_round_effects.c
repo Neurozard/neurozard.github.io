@@ -164,7 +164,7 @@ TEST(a04_house_rule_after_cloud, "R-11/R-27/A-04") {
 }
 
 TEST(juggler_and_cloud_order, "R-26/R-27") {
-    /* Jongleur und Wolke im selben Stich; die Reihenfolge ist in RULES.md nicht geregelt (Abschnitt 14). */
+    /* Jongleur und Wolke im selben Stich; die Reihenfolge ist in RULES.md nicht geregelt (Standard: erst Weitergabe, dann Wolke). */
     const char *hands = "g1 g2 g3 | JO b1 b2 | WO r1 r2 | y3 r5 r6";
     RoundState s;
     setup_play(&s, cfg_std(), 4, 0, 3, hands, "b7");
@@ -186,8 +186,6 @@ TEST(juggler_and_cloud_order, "R-26/R-27") {
     acts(&s, "r1 r5 g2 b1"); /* Reihenfolge P2, P3, P0, P1 */
     CHECK_EQ_INT(s.phase, PHASE_PLAY);
 }
-
-/* --- Werwolf (R-09) ----------------------------------------------------------- */
 
 TEST(werewolf_swap_and_choice, "R-09") {
     RoundState s;

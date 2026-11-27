@@ -9,8 +9,6 @@
 
 static float frand(Rng *r) { return (float)(rng_double(r) * 2.0 - 1.0); }
 
-/* --- Matrixmultiplikation ---------------------------------------------------------------------------------- */
-
 static void naive_nn(int M, int N, int K, const float *A, int rs, int cs, const float *B, int ldb, double *C) {
     for (int i = 0; i < M; i++)
         for (int j = 0; j < N; j++) {
@@ -100,8 +98,6 @@ TEST(gemm_blas_matches_own_if_compiled_in, "Z-03") {
     free(A); free(B); free(C1); free(C2); free(At); free(Bt);
 }
 
-/* --- Netz: Daten und Hilfen ------------------------------------------------------------------------------- */
-
 typedef struct {
     int B, in;
     float *x, *policy, *value;
@@ -144,8 +140,6 @@ static NetBatch batch_of(const Data *d, float wp, float wv, float wa) {
     NetBatch b = {d->x, d->mask, d->policy, d->value, d->tricks, d->B, wp, wv, wa};
     return b;
 }
-
-/* --- Gradiententest für jede Schicht und jeden Verlust ------------------------------------------------------ */
 
 static void gradient_check(float wp, float wv, float wa) {
     NetArch a = {12, 2, {10, 8}, NET_KIND_POLICY};
@@ -240,8 +234,6 @@ TEST(adamw_step_matches_reference_formula, "Z-06") {
     net_free(n);
 }
 
-/* --- Auswendiglernen ---------------------------------------------------------------------------------------- */
-
 TEST(tiny_dataset_is_memorised, "Z-07") {
     NetArch a = {20, 2, {64, 64}, NET_KIND_POLICY};
     Net *n = net_create(&a, 11);
@@ -276,8 +268,6 @@ TEST(tiny_dataset_is_memorised, "Z-07") {
     net_free(n);
 }
 
-/* --- Training ist unabhängig von der Threadzahl ------------------------------------------------------------- */
-
 TEST(training_steps_are_identical_for_every_thread_count, "Z-02") {
     NetArch a = {40, 2, {48, 32}, NET_KIND_POLICY};
     Data d = make_data(64, 40, 4, false);
@@ -299,8 +289,6 @@ TEST(training_steps_are_identical_for_every_thread_count, "Z-02") {
     free(res[0]); free(res[1]);
     free_data(&d);
 }
-
-/* --- Modelldatei -------------------------------------------------------------------------------------------- */
 
 static void patch_u32(const char *path, long off, uint32_t v) {
     FILE *f = fopen(path, "r+b");

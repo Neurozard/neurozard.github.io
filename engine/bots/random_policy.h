@@ -1,4 +1,4 @@
-/* Zufallsbot: wählt gleichverteilt eine legale Aktion. Treibt Fuzzing und Benchmarks. */
+/* Zufallsbot: wählt gleichverteilt eine legale Aktion. Treibt die Fuzz-Tests. */
 #ifndef WIZARD_BOTS_RANDOM_POLICY_H
 #define WIZARD_BOTS_RANDOM_POLICY_H
 

@@ -33,8 +33,7 @@ typedef enum {
 enum { SEARCH_PHASE_BID = 1, SEARCH_PHASE_PLAY = 2, SEARCH_PHASE_ALL = 3 };
 
 /* Policy-Prior: Ein Netz-Aufruf auf dem InfoState je Entscheidung liefert eine Wahrscheinlichkeit je
- * legaler Aktion; die Suche rechnet nur die besten Kandidaten durch (Kandidaten kürzen). „Welten nach Prior verteilen“ war
- * nie besser als die Suche ohne Prior und gibt es nicht. */
+ * legaler Aktion; die Suche rechnet nur die besten Kandidaten durch (Kandidaten kürzen). */
 enum { SEARCH_PRIOR_ALL = MAX_LEGAL_ACTIONS };
 
 /* Wertnetz: Nach der Aktion spielt die Heuristik bis zum nächsten Stichbeginn (bei Ansagen: bis zum Ende
@@ -66,7 +65,7 @@ typedef struct {
     int wert_rest;        /* Wertnetz nur, wenn dann noch mindestens so viele Stiche zu spielen sind */
     int wert_phases;      /* SEARCH_PHASE_*: in welchen Entscheidungen das Wertnetz wirkt (ANSAGE = Ansage und Trumpfwahl, SPIEL = der Rest; Standard SPIEL) */
     int phases;           /* nur für den Bot `such`: welche Entscheidungen die Suche trifft (SEARCH_PHASE_*), der Rest die Heuristik */
-    bool paired;          /* gepaarten Abstand (gap, gap_se) zur besten Aktion berechnen (für `analyse`) */
+    bool paired;          /* gepaarten Abstand (gap, gap_se) zur besten Aktion berechnen */
     int threads;          /* 0 = alle */
     uint64_t seed;        /* Basisseed der Welten */
 } SearchParams;
@@ -77,11 +76,7 @@ SearchParams search_params_default(void);
 void search_params_default_prior(SearchParams *p, int k, double mass);
 /* Standard-Wertnetz: lädt models/AKTUELL-WERT (wertmodel_get_current); ohne Wertnetz bleibt `p` unverändert. */
 void search_params_default_wert(SearchParams *p);
-/* Spielt die Runde mit der Rollout-Politik (Heuristik direkt auf dem RoundState) weiter: bis zum Rundenende (stop < 0) oder bis zum
- * (stop+1)-ten Stichbeginn ab jetzt (ein Stichbeginn ist PHASE_PLAY mit leerem Stich; liegt der Zustand schon an einem, zählt er
- * als erster). Für Vergleiche des Wertnetzes mit dem Ausspielen. */
-void search_playout(RoundState *s, Rng *rng, double eps, bool realistic_bids, int stop);
-/* Prior: „prior=models/x.wznn“ (Modellpfad; „aktuell“ = Modell aus models/AKTUELL, „aus“ = kein Prior; eine Zahl bleibt der alte Bonus für die
+/* Prior: „prior=models/x.wznn“ (Modellpfad; „aktuell“ = Modell aus models/AKTUELL, „aus“ = kein Prior; eine Zahl ist ein Bonus in Punkten für die
  * Heuristik-Aktion), „k=4|alle“, „masse=0.9“.
  * Wertnetz: „wert=models/w.wznn|aktuell|aus“, „wert_k=1|ende“ (Standard 1), „wert_rest=3“ (Standard 3), „wert_phase=spiel|alle|ansage“ (Standard spiel).
  * „samples=400,ziel=eigen,zeit=500ms,gewicht=an,eps=0.05,threads=1,seed=7,pool=4,sigma=1.2,prior=0.5,race=3,phase=ansage|spiel|alle,gebote=real|orakel“ (Schlüssel durch

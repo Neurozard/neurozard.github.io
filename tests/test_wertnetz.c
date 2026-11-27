@@ -69,9 +69,9 @@ TEST(model_types_are_stored_and_wrong_types_give_clear_errors, "W-03") {
     CHECK(!search_params_apply(&sp, "prior=" WMODEL, err, sizeof err));
     CHECK(strstr(err, "Wertnetz") != NULL);
     SeatBot sb;
-    CHECK(!bot_create("netz:modell=" WMODEL, BOT_FOR_ARENA, &sb, err, sizeof err));
+    CHECK(!bot_create("netz:modell=" WMODEL, BOT_FOR_VERGLEICH, &sb, err, sizeof err));
     CHECK(strstr(err, "Wertnetz") != NULL);
-    CHECK(!bot_create("such:samples=8,wert=" PMODEL, BOT_FOR_ARENA, &sb, err, sizeof err));
+    CHECK(!bot_create("such:samples=8,wert=" PMODEL, BOT_FOR_VERGLEICH, &sb, err, sizeof err));
     CHECK(strstr(err, "kein Wertnetz") != NULL);
     /* Policy-Modell als Wertnetz: klare Meldung */
     CHECK(net_load_wert(PMODEL, NULL, err, sizeof err) == NULL);
@@ -240,7 +240,7 @@ TEST(models_from_memory_play_like_models_from_files_and_never_read_the_index, "M
     SeatBot s;
     CHECK(bot_create_with("such", BOT_FOR_SOLO, &both, &s, err, sizeof err));
     CHECK(s.bot.sp.prior_model == pm && s.bot.sp.wert_model == wm && s.bot.sp.prior_k == 4 && fabs(s.bot.sp.prior_mass - 0.9) < 1e-12);
-    CHECK(bot_create_with("such", BOT_FOR_ARENA, &both, &s, err, sizeof err) && !s.bot.sp.prior_model && !s.bot.sp.wert_model);
+    CHECK(bot_create_with("such", BOT_FOR_VERGLEICH, &both, &s, err, sizeof err) && !s.bot.sp.prior_model && !s.bot.sp.wert_model);
     CHECK(bot_create_with("such", BOT_FOR_SOLO, &none, &s, err, sizeof err) && !s.bot.sp.prior_model && !s.bot.sp.wert_model);
 
     /* gleiche Entscheidungen wie mit den Modellen aus den Dateien (feste Weltenzahl) */

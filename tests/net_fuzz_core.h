@@ -65,9 +65,9 @@ static inline int netfuzz_round(uint64_t round_seed, const char *model, int sear
     char err_text[300], spec[400];
     SeatBot best, drawn;
     snprintf(spec, sizeof spec, "netz:modell=%s", model);
-    if (!bot_create(spec, BOT_FOR_ARENA, &best, err_text, sizeof err_text)) { fprintf(out, "NETFUZZ: %s\n", err_text); return 1; }
+    if (!bot_create(spec, BOT_FOR_VERGLEICH, &best, err_text, sizeof err_text)) { fprintf(out, "NETFUZZ: %s\n", err_text); return 1; }
     snprintf(spec, sizeof spec, "netz:modell=%s,temp=1", model);
-    if (!bot_create(spec, BOT_FOR_ARENA, &drawn, err_text, sizeof err_text)) { fprintf(out, "NETFUZZ: %s\n", err_text); return 1; }
+    if (!bot_create(spec, BOT_FOR_VERGLEICH, &drawn, err_text, sizeof err_text)) { fprintf(out, "NETFUZZ: %s\n", err_text); return 1; }
     const NetModel *prior = netmodel_get(model, err_text, sizeof err_text);
     if (!prior) { fprintf(out, "NETFUZZ: %s\n", err_text); return 1; }
     SearchResult *res = malloc(sizeof *res);

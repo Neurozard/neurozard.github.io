@@ -2,7 +2,7 @@
 #include "core/rng.h"
 #include "test.h"
 
-/* Die Regel-ID „R-04“ steht für das Austeilen (Mischen); Determinismus ist Arbeitsregel aus CLAUDE.md. */
+/* Die Regel-ID „R-04“ steht für das Austeilen (Mischen). */
 
 static void deck(uint8_t *a) {
     for (int i = 0; i < NUM_CARDS; i++) a[i] = (uint8_t)i;

@@ -43,8 +43,8 @@ TEST(net_bot_is_deterministic_for_equal_model_and_seed_and_sampling_follows_the_
     steps(&s, is, "1 1 0 1");   /* Ansagen */
     char err[300];
     SeatBot best, drawn;
-    CHECK(bot_create("netz:modell=" MODEL, BOT_FOR_ARENA, &best, err, sizeof err));
-    CHECK(bot_create("netz:modell=" MODEL ",temp=1", BOT_FOR_ARENA, &drawn, err, sizeof err));
+    CHECK(bot_create("netz:modell=" MODEL, BOT_FOR_VERGLEICH, &best, err, sizeof err));
+    CHECK(bot_create("netz:modell=" MODEL ",temp=1", BOT_FOR_VERGLEICH, &drawn, err, sizeof err));
     const InfoState *view = &is[s.current];
     Action legal[MAX_LEGAL_ACTIONS];
     int n = infostate_legal_own_actions(view, legal);
@@ -72,7 +72,6 @@ TEST(net_bot_is_deterministic_for_equal_model_and_seed_and_sampling_follows_the_
     }
     for (int i = 0; i < n; i++) CHECK(fabs((double)count[i] / N - (double)p[i]) < 0.12);
 }
-
 
 static SearchParams sparams(int samples) {
     SearchParams p = search_params_default();
@@ -185,12 +184,12 @@ TEST(prior_options_parse_and_describe, "S-53") {
     CHECK(p.prior_mass == 0.8);
     CHECK(search_params_apply(&p, "k=alle", err, sizeof err));
     CHECK_EQ_INT(p.prior_k, SEARCH_PRIOR_ALL);
-    /* eine Zahl bleibt der alte Bonus für die Aktion der Rollout-Politik */
+    /* eine Zahl ist ein Bonus für die Aktion der Rollout-Politik */
     SearchParams q = search_params_default();
     CHECK(search_params_apply(&q, "prior=1.5", err, sizeof err));
     CHECK(q.prior_bonus == 1.5 && q.prior_model == NULL);
     SearchParams bad = search_params_default();
-    CHECK(!search_params_apply(&bad, "prior-modus=welten", err, sizeof err));   /* in 6b entfernt */
+    CHECK(!search_params_apply(&bad, "prior-modus=welten", err, sizeof err));
     CHECK(!search_params_apply(&bad, "exp=0.5", err, sizeof err));
     CHECK(!search_params_apply(&bad, "boden=0.2", err, sizeof err));
     CHECK(!search_params_apply(&bad, "k=0", err, sizeof err));
@@ -202,7 +201,7 @@ TEST(prior_options_parse_and_describe, "S-53") {
     CHECK(strstr(d, "Prior: Top-4") != NULL);
     /* über die Registry */
     SeatBot b;
-    CHECK(bot_create("such:samples=50,prior=" MODEL ",k=2", BOT_FOR_ARENA, &b, err, sizeof err));
+    CHECK(bot_create("such:samples=50,prior=" MODEL ",k=2", BOT_FOR_VERGLEICH, &b, err, sizeof err));
     CHECK(strstr(bot_detail(&b.bot), "Prior: Top-2") != NULL);
     char label[60];
     bot_label(&b.bot, label, sizeof label);

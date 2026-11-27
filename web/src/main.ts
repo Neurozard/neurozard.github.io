@@ -1,0 +1,62 @@
+import './stil.css';
+import { ersetze, h } from './dom';
+import { DAUER, lade } from './einstellungen';
+import { Engine } from './engine';
+import { SEITEN, oeffneSeite } from './seiten';
+import { zeigeStart } from './start';
+import { Tisch } from './tisch';
+
+// Schalter für Tests und Fehlersuche: ?seed=12 (feste Partie), ?pause=0 (Anzeigedauer in ms), ?simd=0 (Build ohne SIMD).
+const schalter = new URLSearchParams(location.search);
+
+const kopf = document.getElementById('kopf')!;
+const inhalt = document.getElementById('inhalt')!;
+const einstellungen = lade();
+const engine = new Engine(schalter.get('simd') === '0');
+const bereit = engine.sende({ typ: 'engine' }).then((r) => ({ ok: r.ok, text: r.fehler?.text }));
+void engine.ladeModelle();
+
+let verlasse: () => void = () => {};
+
+function zufallsSeed(): string {
+  const [a, b] = crypto.getRandomValues(new Uint32Array(2));
+  return ((BigInt(a) << 32n) | BigInt(b)).toString();
+}
+
+function maleKopf(imSpiel: boolean): void {
+  ersetze(kopf, h('nav', { 'aria-label': 'Seiten' },
+    imSpiel
+      ? h('button', {
+        type: 'button', 'data-testid': 'beenden',
+        onclick: () => {
+          if (confirm('Die laufende Partie beenden?')) start();
+        },
+      }, 'Beenden')
+      : null,
+    ...SEITEN.map((s) => h('button', { type: 'button', 'data-testid': `seite-${s.id}`, onclick: () => oeffneSeite(s) }, s.titel))));
+}
+
+function start(): void {
+  verlasse();
+  maleKopf(false);
+  verlasse = zeigeStart(inhalt, engine, bereit, einstellungen, spiel);
+  scrollTo(0, 0);
+}
+
+function spiel(): void {
+  verlasse();
+  maleKopf(true);
+  const pause = schalter.get('pause');
+  const tisch = new Tisch(inhalt, engine, {
+    spieler: einstellungen.spieler,
+    stufe: einstellungen.stufe,
+    seed: schalter.get('seed') ?? zufallsSeed(),
+    dauer: pause === null ? DAUER[einstellungen.tempo] : Number(pause),
+    verlassen: start,
+  });
+  verlasse = () => tisch.beende();
+  scrollTo(0, 0);
+  void tisch.spiele();
+}
+
+start();

@@ -11,7 +11,7 @@
 #include "bots/ismcts.h"
 #include "bots/search.h"
 
-/* Standard-Prior von `such` gegen Menschen (Solo-Modus): k = 4 Kandidaten, mindestens 90 % Prior-Masse. */
+/* Standard-Prior von `such` gegen Menschen: k = 4 Kandidaten, mindestens 90 % Prior-Masse. */
 #define SOLO_PRIOR_K 4
 #define SOLO_PRIOR_MASS 0.9
 
@@ -192,14 +192,14 @@ bool bot_create_with(const char *spec, BotUse use, const BotModels *models, Seat
     } else if (strcmp(name, "such") == 0) {
         out->bot = (Bot){.name = "such", .detail = "PIMC", .choose = choose_search};
         out->bot.sp = search_params_default();
-        if (use != BOT_FOR_ARENA && models) {
+        if (use != BOT_FOR_VERGLEICH && models) {
             if (models->policy) {
                 out->bot.sp.prior_model = models->policy;
                 out->bot.sp.prior_k = SOLO_PRIOR_K;
                 out->bot.sp.prior_mass = SOLO_PRIOR_MASS;
             }
             if (models->wert) out->bot.sp.wert_model = models->wert;
-        } else if (use != BOT_FOR_ARENA) {   /* Solo/Tisch: Standard-Prior und Standard-Wertnetz, falls Modelle da sind */
+        } else if (use != BOT_FOR_VERGLEICH) {   /* gegen Menschen: Standard-Prior und Standard-Wertnetz, falls Modelle da sind */
             search_params_default_prior(&out->bot.sp, SOLO_PRIOR_K, SOLO_PRIOR_MASS);
             search_params_default_wert(&out->bot.sp);
         }
@@ -213,7 +213,7 @@ bool bot_create_with(const char *spec, BotUse use, const BotModels *models, Seat
         search_describe(&out->bot.sp, d, sizeof d);   /* „PIMC 50 Welten“ → „50 Welten“ (der Name steht davor) */
         snprintf(out->bot.detail_buf, sizeof out->bot.detail_buf, "%.60s", d + 5);
     } else if (strcmp(name, "orakel") == 0) {
-        if (use != BOT_FOR_ARENA) {
+        if (use != BOT_FOR_VERGLEICH) {
             snprintf(err, cap,
                      "Der Bot „orakel“ sieht alle Karten und ist nur im Bot-Vergleich erlaubt, nicht gegen Menschen.");
             return false;
@@ -232,7 +232,7 @@ bool bot_create_with(const char *spec, BotUse use, const BotModels *models, Seat
             char *save = NULL;
             for (char *tok = strtok_r(buf, ", ", &save); tok; tok = strtok_r(NULL, ", ", &save)) {
                 char *eq = strchr(tok, '=');
-                if (!eq) { snprintf(err, cap, "Parameter „%s“ ohne Wert (erwartet schluessel=wert, z. B. netz:modell=models/gen001.wznn).", tok); return false; }
+                if (!eq) { snprintf(err, cap, "Parameter „%s“ ohne Wert (erwartet schluessel=wert, z. B. netz:modell=models/netz.wznn).", tok); return false; }
                 *eq = 0;
                 for (char *q = tok; *q; q++) *q = (char)tolower((unsigned char)*q);
                 const char *v = eq + 1;

@@ -29,7 +29,6 @@ typedef struct {
 } TrickRecord;
 
 typedef struct {
-    /* --- öffentlich --- */
     RuleConfig cfg;
     uint8_t me;                 /* Sitz des Betrachters */
     uint8_t round, dealer, phase, current, leader;
@@ -49,13 +48,11 @@ typedef struct {
     CardSet out;                /* aus dem Spiel: inaktive Sonderkarten, Werwolf nach dem Tausch */
     TrickRecord tricks[MAX_ROUND_CARDS];  /* abgeschlossene Stiche, Index 0 … tricks_played-1 */
 
-    /* --- privat --- */
     CardSet hand;               /* eigene Hand (inkl. Werwolf-Trumpfkarte nach dem Tausch) */
     Card pass_pick;             /* meine gewählte Weitergabe, solange der Tausch aussteht (sonst CARD_NONE) */
     Card given;                 /* Karte, die ich weitergegeben habe (an den linken Nachbarn), sonst CARD_NONE */
     Card received;              /* Karte, die ich erhalten habe (vom rechten Nachbarn), sonst CARD_NONE */
 
-    /* --- abgeleitet --- */
     uint8_t void_suits[MAX_PLAYERS];  /* Bit s: Spieler hat sicher keine Zahlenkarte der Farbe s (nur Gegner) */
     CardSet known[MAX_PLAYERS];       /* Karten, die sicher auf der Hand von Spieler p liegen (nur Gegner) */
     CardSet unknown;                  /* Karten, die weder meine Hand noch gespielt noch ausgeschieden noch im Stich
@@ -63,8 +60,6 @@ typedef struct {
 } InfoState;
 
 _Static_assert(sizeof(InfoState) < 1024, "InfoState muss unter 1 KB bleiben");
-
-/* --- Aufbau ------------------------------------------------------------------ */
 
 /* Startzustand nach dem Austeilen aus Sicht von `me`: eigene Hand wie ausgeteilt (vor einem Werwolf-Tausch) und
  * aufgedeckte Karte (CARD_NONE, wenn kein Stapel übrig bleibt). Hält `me` den Werwolf, wird er hier getauscht
@@ -81,8 +76,6 @@ bool infostate_from_round(InfoState *is, const RoundState *s, int me);
  * unverändert), wenn das nicht möglich ist (schon Ansagen, Werwolf auf meiner Hand oder offene Karte, …). */
 bool infostate_announce_werewolf(InfoState *is, int who);
 
-/* --- Ereignisse -------------------------------------------------------------- */
-
 /* Ereignis in der Sicht von Spieler `me`: fremde Weitergaben werden zu CARD_UNKNOWN; von der abschließenden
  * Weitergabe bleiben nur die eigene abgegebene und die erhaltene Karte sichtbar (A-07). Die Spieleranzahl
  * ergibt sich aus den belegten Einträgen von `passed`. */
@@ -95,8 +88,6 @@ bool infostate_check_event(const InfoState *is, const RoundEvent *ev, char *why,
 /* Nimmt ein Ereignis in der Sicht des Spielers auf (inkrementell). false, wenn es nicht möglich ist
  * (dann bleibt der Zustand unverändert). */
 bool infostate_observe(InfoState *is, const RoundEvent *ev);
-
-/* --- Abfragen ---------------------------------------------------------------- */
 
 /* Legale Aktionen des Betrachters, nach Index sortiert; 0, wenn er nicht am Zug ist. */
 int infostate_legal_own_actions(const InfoState *is, Action *out);

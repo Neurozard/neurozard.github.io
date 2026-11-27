@@ -1,12 +1,11 @@
 // Engine im Web Worker (Browser: new Worker('wasm/worker.js', {type: 'module'})); unter Node über worker_threads (Tests).
 // Protokoll: wasm/PROTOKOLL.md.
 
-// Variante mit SIMD: Browser worker.js?simd, Node workerData {simd: true}.
+// Variante mit SIMD ohne Angabe von `dateien`: Browser worker.js?simd, Node workerData {simd: true}.
 const inBrowser = typeof self !== 'undefined' && typeof self.postMessage === 'function';
 let port = inBrowser ? self : null;
-let createEngine = null;
+let simd = false;
 const setup = (async () => {
-  let simd = false;
   if (inBrowser) {
     simd = new URL(import.meta.url).searchParams.has('simd');
   } else {
@@ -14,7 +13,6 @@ const setup = (async () => {
     port = wt.parentPort;
     simd = Boolean(wt.workerData && wt.workerData.simd);
   }
-  createEngine = (await import(simd ? './simd/engine.js' : './engine.js')).default;
 })();
 
 let engine = null;
@@ -46,10 +44,42 @@ async function sha256(bytes) {
   return withBytes([bytes], ([p]) => call('sha256', p, bytes.length).sha256);
 }
 
-async function fetchBytes(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
-  return new Uint8Array(await r.arrayBuffer());
+class Ladefehler extends Error {}
+
+async function fetchOk(url) {
+  let r;
+  try {
+    r = await fetch(url);
+  } catch (e) {
+    throw new Ladefehler(`${url.pathname}: ${e.message}`);
+  }
+  if (!r.ok) throw new Ladefehler(`${url.pathname}: HTTP ${r.status}`);
+  return r;
+}
+
+// Liest den Körper stückweise und meldet jedes Stück (Fortschrittsanzeige).
+async function fetchBytes(url, onChunk) {
+  const r = await fetchOk(url);
+  const parts = [];
+  let length = 0;
+  try {
+    for (const reader = r.body.getReader(); ;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+      length += value.length;
+      onChunk(value.length);
+    }
+  } catch (e) {
+    throw new Ladefehler(`${url.pathname}: ${e.message}`);
+  }
+  const bytes = new Uint8Array(length);
+  let at = 0;
+  for (const p of parts) {
+    bytes.set(p, at);
+    at += p.length;
+  }
+  return bytes;
 }
 
 function parseSums(text) {
@@ -61,9 +91,20 @@ function parseSums(text) {
   return sums;
 }
 
-async function init(msg) {
-  const t0 = performance.now();
-  engine = await createEngine();
+let engineReady = null;
+
+function loadEngine(dateien) {
+  engineReady ||= startEngine(dateien).catch((e) => {
+    engineReady = null;
+    throw e;
+  });
+  return engineReady;
+}
+
+async function startEngine(dateien) {
+  const { default: createEngine } = await import(dateien ? dateien.js : simd ? './simd/engine.js' : './engine.js');
+  // Bei Dateinamen mit Inhalts-Hash findet engine.js seine .wasm-Datei nicht selbst.
+  engine = await createEngine(dateien ? { locateFile: () => new URL(dateien.wasm, import.meta.url).href } : {});
   const s = 'string';
   const n = 'number';
   api = {
@@ -72,30 +113,44 @@ async function init(msg) {
     state: engine.cwrap('api_state', s, []),
     legal: engine.cwrap('api_legal', s, []),
     apply: engine.cwrap('api_apply', s, [n]),
-    bot_step: engine.cwrap('api_bot_step', s, []),
+    bot_step: engine.cwrap('api_bot_step', s, [n]),
     events_since: engine.cwrap('api_events_since', s, [n]),
     sha256: engine.cwrap('api_sha256', s, [n, n]),
   };
+}
+
+async function init(msg) {
+  const t0 = performance.now();
+  await loadEngine(msg.dateien?.engine);
   const base = new URL(msg.modelle || '../models/', import.meta.url);
-  const policyName = msg.policy || 'gen004.wznn';
-  const wertName = msg.wert || 'wert006.wznn';
+  // Ohne `dateien` stehen die Prüfsummen in SHA256SUMS neben den Modellen.
+  const modelle = ['policy', 'wert'].map((art) => {
+    const url = msg.dateien
+      ? new URL(msg.dateien[art].url, import.meta.url)
+      : new URL(msg[art] || (art === 'policy' ? 'gen007.wznn' : 'wert006.wznn'), base);
+    return { url, name: url.pathname.split('/').pop(), sha256: msg.dateien?.[art].sha256 };
+  });
   const tStart = performance.now();
-  const [sumsText, policy, wert] = await Promise.all([
-    fetch(new URL('SHA256SUMS', base)).then((r) => {
-      if (!r.ok) throw new Error(`SHA256SUMS: HTTP ${r.status}`);
-      return r.text();
-    }),
-    fetchBytes(new URL(policyName, base)),
-    fetchBytes(new URL(wertName, base)),
+  let geladen = 0;
+  let gemeldet = 0;
+  const onChunk = (bytes) => {
+    geladen += bytes;
+    const now = performance.now();
+    if (!msg.fortschritt || now - gemeldet < 100) return;
+    gemeldet = now;
+    port.postMessage({ id: msg.id, fortschritt: { geladen } });
+  };
+  const [sums, ...inhalte] = await Promise.all([
+    msg.dateien ? null : fetchOk(new URL('SHA256SUMS', base)).then((r) => r.text()).then(parseSums),
+    ...modelle.map((m) => fetchBytes(m.url, onChunk)),
   ]);
   const tFetch = performance.now();
-  const sums = parseSums(sumsText);
-  for (const [name, bytes] of [[policyName, policy], [wertName, wert]]) {
-    const want = sums.get(name);
+  for (const [i, { name, sha256: erwartet }] of modelle.entries()) {
+    const want = sums ? sums.get(name) : erwartet;
     if (!want) {
       return { protokoll: 1, ok: false, fehler: { code: 'pruefsumme', text: `${name} steht nicht in SHA256SUMS.` } };
     }
-    const got = await sha256(bytes);
+    const got = await sha256(inhalte[i]);
     if (got !== want) {
       return {
         protokoll: 1, ok: false,
@@ -103,6 +158,7 @@ async function init(msg) {
       };
     }
   }
+  const [policy, wert] = inhalte;
   const tHash = performance.now();
   const r = withBytes([policy, wert], ([pp, wp]) => call('load_models', pp, policy.length, wp, wert.length));
   const tLoad = performance.now();
@@ -113,6 +169,11 @@ async function init(msg) {
 }
 
 async function handle(msg) {
+  if (msg.typ === 'engine') {
+    const t = performance.now();
+    await loadEngine(msg.dateien?.engine);
+    return { protokoll: 1, ok: true, dauerMs: performance.now() - t };
+  }
   if (msg.typ === 'init') return init(msg);
   if (!api) return { protokoll: 1, ok: false, fehler: { code: 'keine_engine', text: 'Erst init senden.' } };
   switch (msg.typ) {
@@ -122,7 +183,7 @@ async function handle(msg) {
     case 'apply': return call('apply', msg.aktion | 0);
     case 'botStep': {
       const t = performance.now();
-      const r = call('bot_step');
+      const r = call('bot_step', msg.zeitMs | 0);
       r.dauerMs = performance.now() - t;
       return r;
     }
@@ -134,7 +195,10 @@ async function handle(msg) {
 function onMessage(msg) {
   setup.then(() => handle(msg)).then(
     (antwort) => port.postMessage({ id: msg.id, antwort }),
-    (e) => port.postMessage({ id: msg.id, antwort: { protokoll: 1, ok: false, fehler: { code: 'intern', text: String(e && e.message || e) } } }),
+    (e) => {
+      const code = e instanceof Ladefehler ? 'laden' : 'intern';
+      port.postMessage({ id: msg.id, antwort: { protokoll: 1, ok: false, fehler: { code, text: String(e && e.message || e) } } });
+    },
   );
 }
 

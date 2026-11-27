@@ -17,12 +17,39 @@
 const out = document.getElementById('out');
 const log = (t) => { out.textContent += t + '\n'; };
 
+// Jede Anfrage endet: mit Antwort, mit der Fehlermeldung der Engine, mit einem Fehler des Workers oder nach Ablauf der Frist.
+const FRIST_MS = 120000;
+
 function worker(simd) {
   const w = new Worker(new URL(simd ? 'worker.js?simd' : 'worker.js', import.meta.url), { type: 'module' });
   let next = 0;
+  let kaputt = null;
   const pending = new Map();
-  w.onmessage = (e) => { pending.get(e.data.id)(e.data.antwort); pending.delete(e.data.id); };
-  const send = (msg) => new Promise((resolve) => { const id = next++; pending.set(id, resolve); w.postMessage({ ...msg, id }); });
+  w.onmessage = (e) => {
+    const p = pending.get(e.data.id);
+    if (!p) return;
+    pending.delete(e.data.id);
+    if (e.data.antwort.ok) p.ok(e.data.antwort);
+    else p.fehler(new Error(e.data.antwort.fehler.text));
+  };
+  w.onerror = (e) => {
+    kaputt = new Error(e.message || 'Der Web Worker ließ sich nicht starten.');
+    for (const p of pending.values()) p.fehler(kaputt);
+    pending.clear();
+  };
+  const send = (msg) => new Promise((ok, fehler) => {
+    if (kaputt) { fehler(kaputt); return; }
+    const id = next++;
+    const uhr = setTimeout(() => {
+      pending.delete(id);
+      fehler(new Error(`keine Antwort auf „${msg.typ}“ nach ${FRIST_MS / 1000} s`));
+    }, FRIST_MS);
+    pending.set(id, {
+      ok: (a) => { clearTimeout(uhr); ok(a); },
+      fehler: (f) => { clearTimeout(uhr); fehler(f); },
+    });
+    w.postMessage({ ...msg, id });
+  });
   return { send, stop: () => w.terminate() };
 }
 
@@ -32,12 +59,11 @@ const p95 = (a) => a[Math.floor(a.length * 0.95)];
 // Spielt, bis `count` nicht triviale Bot-Züge gemessen sind (der Mensch zieht die erste legale Aktion).
 async function botTimes(w, stufe, count, seed) {
   const times = [];
-  let r = await w.send({ typ: 'newGame', config: { spieler: 4, stufen: stufe, seed } });
-  if (!r.ok) throw new Error(r.fehler.text);
+  await w.send({ typ: 'newGame', config: { spieler: 4, stufen: stufe, seed } });
   while (times.length < count) {
     const st = await w.send({ typ: 'state' });
     if (st.spielende) {
-      r = await w.send({ typ: 'newGame', config: { spieler: 4, stufen: stufe, seed: ++seed } });
+      await w.send({ typ: 'newGame', config: { spieler: 4, stufen: stufe, seed: ++seed } });
       continue;
     }
     if (st.menschAmZug) {
@@ -51,32 +77,38 @@ async function botTimes(w, stufe, count, seed) {
   return times.sort((a, b) => a - b);
 }
 
-async function run(simd) {
-  const name = simd ? 'WASM+SIMD' : 'WASM';
-  const w = worker(simd);
+async function messe(w, name) {
   const init = await w.send({ typ: 'init' });
-  if (!init.ok) { log(`${name}: ${init.fehler.text}`); w.stop(); return; }
   const z = init.zeiten;
   log(`${name}: init ${z.gesamtMs.toFixed(0)} ms (Engine ${z.engineMs.toFixed(0)}, Laden ${z.ladenMs.toFixed(0)}, Hash ${z.hashMs.toFixed(0)}, Parsen ${z.parsenMs.toFixed(0)})`);
   const net = await botTimes(w, 'mittel', 300, 1);
   log(`${name}: Netz-Entscheidung Median ${median(net).toFixed(2)} ms, p95 ${p95(net).toFixed(2)} ms (${net.length} Züge)`);
-  const samples = 200;
+  const samples = 2000;
   const such = await botTimes(w, `such:samples=${samples}`, 60, 7);
   const ws = samples / (median(such) / 1000);
   log(`${name}: such+wert ${samples} Welten Median ${median(such).toFixed(0)} ms → ${ws.toFixed(0)} Welten/s, ≈ ${(ws / 2).toFixed(0)} Welten in 500 ms`);
-  w.stop();
+}
+
+async function run(simd) {
+  const name = simd ? 'WASM+SIMD' : 'WASM';
+  let w = null;
+  try {
+    w = worker(simd);
+    await messe(w, name);
+  } catch (e) {
+    log(`${name}: Fehler: ${e.message}`);
+  } finally {
+    w?.stop();
+    log(`${name}: fertig`);
+  }
 }
 
 document.getElementById('start').onclick = async () => {
   out.textContent = '';
   log(navigator.userAgent);
   log(`crypto.subtle: ${globalThis.crypto && crypto.subtle ? 'ja' : 'nein (Prüfsumme rechnet die Engine)'}`);
-  try {
-    await run(false);
-    await run(true);
-  } catch (e) {
-    log(`Fehler: ${e.message}`);
-  }
+  await run(false);
+  await run(true);
   log('fertig');
 };
 </script>

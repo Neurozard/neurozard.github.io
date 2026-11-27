@@ -9,8 +9,8 @@
  *   vergleich welten <ms> <anzahl> <seed>                 Stufe schwer mit Zeitbudget <ms>: gerechnete Welten je Entscheidung (jeder
  *                                                         25. Entscheidungspunkt, damit alle Rundengrößen vorkommen)
  *
- * <bot>: Stufe oder Bot-Angabe wie in api_new_game; Modelle aus models/gen004.wznn und models/wert006.wznn (Policy-Prior k = 4,
- * Masse 0,9 und Wertnetz wie im Solo-Modus). */
+ * <bot>: Stufe oder Bot-Angabe wie in api_new_game; Modelle aus models/gen007.wznn und models/wert006.wznn (Policy-Prior k = 4,
+ * Masse 0,9 und Wertnetz wie gegen Menschen). */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,10 +40,10 @@ static uint8_t *slurp(const char *path, size_t *len) {
 
 static bool load_models(void) {
     size_t pl, wl;
-    uint8_t *p = slurp("models/gen004.wznn", &pl), *w = slurp("models/wert006.wznn", &wl);
+    uint8_t *p = slurp("models/gen007.wznn", &pl), *w = slurp("models/wert006.wznn", &wl);
     char err[300];
-    if (!p || !w) { fprintf(stderr, "Modelle fehlen (models/gen004.wznn, models/wert006.wznn).\n"); return false; }
-    g_models.policy = netmodel_from_mem(p, pl, "gen004", err, sizeof err);
+    if (!p || !w) { fprintf(stderr, "Modelle fehlen (models/gen007.wznn, models/wert006.wznn).\n"); return false; }
+    g_models.policy = netmodel_from_mem(p, pl, "gen007", err, sizeof err);
     g_models.wert = wertmodel_from_mem(w, wl, "wert006", err, sizeof err);
     free(p);
     free(w);
@@ -249,7 +249,7 @@ static int cmd_worlds(double ms, int count, uint64_t seed) {
 static int cmd_golden(int rounds) {
     static const char *const LABELS[4] = {"heuristik", "such100", "netz", "such100+wert+prior"};
     static const char *const SPECS[4] = {"heuristik", "such:samples=100", "netz", "such:samples=100"};
-    static const BotUse USE[4] = {BOT_FOR_SOLO, BOT_FOR_ARENA, BOT_FOR_SOLO, BOT_FOR_SOLO};
+    static const BotUse USE[4] = {BOT_FOR_SOLO, BOT_FOR_VERGLEICH, BOT_FOR_SOLO, BOT_FOR_SOLO};
     for (int k = 0; k < 4; k++)
         for (int players = 3; players <= 6; players++) {
             SeatBot seats[MAX_PLAYERS];

@@ -1,4 +1,4 @@
-/* Aktionen und ihre feste Ganzzahl-Kodierung (RULES.md R-31, Abschnitt 14).
+/* Aktionen und ihre feste Ganzzahl-Kodierung (RULES.md R-31).
  *
  * Alle acht Entscheidungsarten aus R-31 werden auf fünf Aktionstypen abgebildet:
  *   ACT_PLAY   Karte ausspielen (2) inkl. Farbe bei Jongleur/Wolke (4) und Seite des Gestaltwandlers (5)
@@ -7,7 +7,7 @@
  *   ACT_CLOUD  Wolke ±1 (8)
  *   ACT_BID    Ansage (1)
  *
- * Der Index (0 … NUM_ACTIONS-1) ist der Aktionsraum der späteren Netze. Er ändert sich nicht mehr. */
+ * Der Index (0 … NUM_ACTIONS-1) ist der Aktionsraum der Netze; die Modelle hängen an dieser Reihenfolge. */
 #ifndef WIZARD_CORE_ACTION_H
 #define WIZARD_CORE_ACTION_H
 

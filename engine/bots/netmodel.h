@@ -32,12 +32,10 @@ void netmodel_free(NetModel *m);
 
 /* Modell-Index: `models/AKTUELL` ist eine Textdatei mit dem Dateinamen (relativ zum Modell-Ordner) des Standardmodells.
  * Der Ordner ist `models`, überschreibbar mit der Umgebungsvariablen WIZARD_MODELLE (Tests). `netz` ohne Modell, `prior=aktuell`
- * und der Standard-Prior im Tisch-/Solo-Modus laden dieses Modell. */
+ * und der Standard-Prior gegen Menschen laden dieses Modell. */
 const char *netmodel_dir(void);
 /* Pfad des aktuellen Modells (Ordner + Name aus AKTUELL). false mit Meldung, wenn AKTUELL fehlt, leer ist oder auf keine Datei zeigt. */
 bool netmodel_current_path(char *path, size_t cap, char *err, size_t errcap);
-/* Schreibt AKTUELL atomar (`name` = reiner Dateiname im Modell-Ordner, endet auf .wznn, Datei muss ein ladbares Modell sein). */
-bool netmodel_set_current(const char *name, char *err, size_t errcap);
 /* Lädt das aktuelle Modell (netmodel_current_path + netmodel_get). */
 const NetModel *netmodel_get_current(char *err, size_t cap);
 

@@ -30,7 +30,7 @@ static const char *const number_names[NUM_NUMBER_CARDS] = {
 const char *card_name(Card c) {
     switch (card_kind(c)) {
     case KIND_NUMBER: return number_names[c];
-    case KIND_WIZARD: return "Wizard";
+    case KIND_WIZARD: return "Zauberer";
     case KIND_JESTER: return "Narr";
     case KIND_DRAGON: return "Drache";
     case KIND_FAIRY: return "Fee";

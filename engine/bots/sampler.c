@@ -12,8 +12,6 @@ void sampler_stats_add(SamplerStats *to, const SamplerStats *from) {
     to->failures += from->failures;
 }
 
-/* --- Zuordnungsproblem ------------------------------------------------------------------------------------------- */
-
 /* Gruppen: 0 … n−1 die Spieler (der eigene hat Kapazität 0), n der Reststapel. */
 typedef struct {
     int n, ng;
@@ -202,8 +200,6 @@ bool sampler_draw(const InfoState *is, Rng *rng, RoundState *out, SamplerStats *
     sampler_build_world(is, hands, stack, out);
     return true;
 }
-
-/* --- Ansage-Gewichtung ------------------------------------------------------------------------------------------- */
 
 static bool has_bid(const InfoState *is, int p) {
     int n = is->cfg.players;

@@ -5,7 +5,7 @@
  *   TEST(name, "R-02") { CHECK(1 + 1 == 2); CHECK_EQ_INT(x, 3); }
  *   int main(void) { RUN(name); return test_report(); }
  *
- * Jeder Test nennt die Regel-ID aus RULES.md, auf die er sich bezieht.
+ * Jeder Test nennt die Regel- oder Eigenschafts-ID, auf die er sich bezieht (RULES.md).
  * Ein fehlgeschlagener CHECK bricht den Test nicht ab, er wird gezählt und gemeldet.
  */
 #ifndef WIZARD_TEST_H
