@@ -12,6 +12,8 @@
 #include <stdint.h>
 
 #define API_PROTOKOLL 1
+#define API_BEDENKZEIT_MIN 500
+#define API_BEDENKZEIT_MAX 1500
 
 /* Modelle aus dem Inhalt der Modelldateien (Policy-Netz, Wertnetz); ersetzt vorher geladene und beendet dann eine laufende Partie.
  * Ohne Modelle gibt es nur Stufen ohne
@@ -30,8 +32,9 @@ const char *api_legal(void);
 /* Aktion des Menschen ausführen (`aktion` = "id" aus api_legal). Liefert die neuen Ereignisse. */
 const char *api_apply(int aktion);
 
-/* Nächster Zug eines Bots (nur, wenn ein Bot am Zug ist). Liefert die neuen Ereignisse. */
-const char *api_bot_step(void);
+/* Nächster Zug eines Bots (nur, wenn ein Bot am Zug ist). Liefert die neuen Ereignisse. `zeit_ms` ist die Bedenkzeit der Stufe
+ * „schwer“ für diese Entscheidung, begrenzt auf API_BEDENKZEIT_MIN … API_BEDENKZEIT_MAX; 0 = Minimum. Andere Bots übergehen sie. */
+const char *api_bot_step(int zeit_ms);
 
 /* Ereignisse ab Nummer `n` (0 = alle der Partie). */
 const char *api_events_since(int n);

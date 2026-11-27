@@ -13,8 +13,6 @@
 #include "core/sim.h"
 #include "notation/card_notation.h"
 
-/* --- Ausgabepuffer ---------------------------------------------------------------------------------------------- */
-
 typedef struct {
     char *s;
     size_t len, cap;
@@ -95,8 +93,6 @@ static const char *fail(const char *code, const char *fmt, ...) {
     b_puts(&g_out, "}");
     return finish();
 }
-
-/* --- JSON lesen (nur was api_new_game braucht) ------------------------------------------------------------------ */
 
 typedef enum { J_NULL, J_BOOL, J_NUM, J_STR, J_ARR, J_OBJ } JType;
 
@@ -209,9 +205,7 @@ static void j_copy(const JParser *j, int id, char *buf, size_t cap) {
     buf[n] = 0;
 }
 
-/* --- Regeln ----------------------------------------------------------------------------------------------------- */
-
-/* Regel-Presets. v1 kennt nur das Regelwerk des CLI-Solo-Modus (RULES.md mit Hausregel R-11 und allen Sonderkarten). */
+/* Regel-Presets. v1 kennt nur ein Regelwerk (RULES.md mit Hausregel R-11 und allen Sonderkarten). */
 typedef struct {
     const char *name;
     RuleConfig (*config)(int players);
@@ -224,9 +218,7 @@ static const Preset PRESETS[] = {
 static const char *const SPECIAL_NAMES[7] = {"drache", "fee", "bombe", "werwolf", "jongleur", "wolke", "gestaltwandler"};
 static const char *const SUIT_KEYS[NUM_SUITS] = {"blau", "rot", "gruen", "gelb"};
 
-/* --- Partie ----------------------------------------------------------------------------------------------------- */
-
-/* Stufen des Browsers; jede andere Angabe ist eine Bot-Angabe wie bei `wizard solo --gegner`. */
+/* Stufen des Browsers; jede andere Angabe ist eine Bot-Angabe (bots/bot.h). */
 static const struct {
     const char *stufe, *spec;
     bool needs_models;
@@ -383,7 +375,7 @@ static void emit_action(const RoundEvent *ev_true) {
     }
 }
 
-/* Nach jeder Aktion: beendete Runde verbuchen, nächste austeilen oder die Partie beenden (wie im CLI-Solo-Modus). */
+/* Nach jeder Aktion: beendete Runde verbuchen, nächste austeilen oder die Partie beenden. */
 static bool advance(void) {
     Game *g = &g_game;
     if (!round_is_over(&g->sim.r)) return true;
@@ -448,8 +440,6 @@ static const char *moved(int from) {
     events_json(&g_out, from);
     return finish();
 }
-
-/* --- API -------------------------------------------------------------------------------------------------------- */
 
 static void game_free(void) {
     free(g_game.events.s);
@@ -602,7 +592,7 @@ const char *api_new_game(const char *config_json) {
     int first_dealer = (int)(splitmix64_next(&fd) % (uint64_t)players);
     if (sim_init(&g->sim, &cfg, first_dealer, seed, (1u << players) - 1) != SETUP_OK) return fail("intern", "Partie lässt sich nicht anlegen.");
     for (int p = 0; p < players; p++) {
-        uint64_t x = seed ^ (0xA24BAED4963EE407ULL * (uint64_t)(p + 1));   /* wie im CLI-Solo-Modus: fest je Platz */
+        uint64_t x = seed ^ (0xA24BAED4963EE407ULL * (uint64_t)(p + 1));   /* fest je Platz */
         rng_seed(&g->rng[p], splitmix64_next(&x));
     }
     if (!sim_start_round(&g->sim)) return fail("intern", "Runde lässt sich nicht austeilen.");
@@ -811,13 +801,18 @@ const char *api_apply(int aktion) {
     return moved(from);
 }
 
-const char *api_bot_step(void) {
+const char *api_bot_step(int zeit_ms) {
     Game *g = &g_game;
     if (!g->active) return fail("keine_partie", "Es läuft keine Partie (erst api_new_game).");
     if (g->over) return fail("spiel_vorbei", "Die Partie ist beendet.");
     int p = to_move();
     if (p == g->human) return fail("mensch_am_zug", "Der Mensch ist am Zug.");
-    Action a = seatbot_choose(&g->bots[p], &g->sim.r, &g->sim.info[p], &g->rng[p]);
+    SeatBot bot = g->bots[p];
+    if (strcmp(g->level[p], "schwer") == 0) {
+        if (zeit_ms < API_BEDENKZEIT_MIN) zeit_ms = API_BEDENKZEIT_MIN;
+        bot.bot.sp.time_ms = zeit_ms > API_BEDENKZEIT_MAX ? API_BEDENKZEIT_MAX : zeit_ms;
+    }
+    Action a = seatbot_choose(&bot, &g->sim.r, &g->sim.info[p], &g->rng[p]);
     if (!round_is_legal(&g->sim.r, a)) return fail("intern", "Bot auf Sitz %d wählte eine illegale Aktion.", p);
     int from = g->ev_n;
     RoundEvent ev;
