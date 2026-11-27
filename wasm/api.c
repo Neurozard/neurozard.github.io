@@ -472,11 +472,17 @@ static bool execute(Action a) {
 }
 
 /* Zufall eines Bots für seine nächste Entscheidung: nur aus Seed, Sitz und Zahl der bisherigen Aktionen. So hängt kein Zustand
- * zwischen den Entscheidungen, und eine aus dem Spielstand wiederhergestellte Partie geht genauso weiter wie ohne Unterbrechung. */
-static void bot_rng(Rng *rng, int seat) {
-    uint64_t x = g_game.seed ^ (0xA24BAED4963EE407ULL * (uint64_t)(seat + 1)) ^ (0x9E3779B97F4A7C15ULL * (uint64_t)(g_game.act_n + 1));
-    rng_seed(rng, splitmix64_next(&x));
+ * zwischen den Entscheidungen, und eine aus dem Spielstand wiederhergestellte Partie geht genauso weiter wie ohne Unterbrechung.
+ * SplitMix64 nacheinander über alle drei Werte (jeder Wert geht in einen voll gemischten Zustand ein); die Konstante trennt die
+ * Ableitung von den anderen aus dem Seed (erster Geber, Rundenverteilung). */
+static uint64_t bot_rng_seed(uint64_t seed, int seat, int actions) {
+    uint64_t s = seed ^ 0x426F745A75666131ULL;   /* „BotZufa1“ */
+    s = splitmix64_next(&s) ^ (uint64_t)seat;
+    s = splitmix64_next(&s) ^ (uint64_t)actions;
+    return splitmix64_next(&s);
 }
+
+static void bot_rng(Rng *rng, int seat) { rng_seed(rng, bot_rng_seed(g_game.seed, seat, g_game.act_n)); }
 
 const char *api_load_models(const uint8_t *policy, size_t policy_len, const uint8_t *wert, size_t wert_len) {
     char err[300];

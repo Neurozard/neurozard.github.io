@@ -14,6 +14,13 @@ Geändert:
 - Die Karte mit der ID 52–55 heißt in der Anzeige „Zauberer“ (`card_name`); interne Bezeichner bleiben.
 - Das erste Laden der Modelle lässt eine laufende Partie ohne Netz stehen (Lade-Fix, `api_load_models`).
 - Die Bedenkzeit der Stufe „schwer“ ist an die Wartezeit der Oberfläche gekoppelt (`api_bot_step`, 500 bis 1500 ms).
+- Zufall der Bots in `wasm/api.c`: Statt eines Generators je Sitz, der einmal aus dem Seed gesetzt wird und über die ganze
+  Partie läuft, bekommt jede Entscheidung einen frischen Generator aus Seed, Sitz und Zahl der bisherigen Aktionen
+  (`bot_rng_seed`: SplitMix64 nacheinander über die drei Werte). So hängt zwischen zwei Entscheidungen kein Zustand, und ein
+  Spielstand (`api_export`/`api_import`) geht nach dem Laden genauso weiter wie ohne Unterbrechung. Folge: Bei gleichem Seed
+  spielt der Browser andere Züge als die private Engine (und als der Browser vor diesem Stand). Die Spielstärke ändert sich
+  nicht messbar: 4 Spieler, Suche mit 100 Welten, Prior und Wertnetz auf allen Sitzen, 200 Seeds je zweimal (gerade Sitze alt
+  und ungerade neu, dann vertauscht); Punktdifferenz neu − alt je Partie +0,1 im Mittel, 95-%-Intervall −9,1 bis +9,3. Regelkern, Bots und Golden-Hashes sind davon nicht berührt: Sie laufen nicht über `api.c`.
 - Fehlermeldungen und Kommentare nennen keine Werkzeuge, die es hier nicht gibt; `BOT_FOR_VERGLEICH` heißt der Einsatz im
   Bot-Vergleich.
 
