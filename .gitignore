@@ -5,9 +5,12 @@
 /wasm/engine.wasm
 /wasm/simd/
 
-# web/: Abhängigkeiten, Build und vom Build kopierte Engine und Modelle
+# web/: Abhängigkeiten, Build und vom Build erzeugte Kopien samt Manifest
 /web/node_modules/
 /web/dist/
 /web/public/wasm/
 /web/public/models/
+/web/public/LICENSE.txt
+/web/public/NOTICE.txt
+/web/src/manifest.gen.ts
 /web/test-results/

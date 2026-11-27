@@ -11,7 +11,7 @@ engine.onmessage = (e) => { const { id, antwort } = e.data; /* … */ };
 
 Jede Nachricht hat eine frei gewählte `id`; die Antwort kommt als `{id, antwort}` zurück. Während `init` lädt, beantwortet der
 Worker weitere Nachrichten; Aufrufe der Engine selbst laufen nacheinander, ein `botStep` mit Zeitbudget blockiert ihn so lange
-(schwer: etwa 500 ms).
+(schwer: 500 bis 1500 ms).
 
 Jede `antwort` enthält `protokoll` (diese Version: 1) und `ok`. Bei `ok: false` steht der Grund in
 `fehler: {code, text}`; `text` ist deutsch und kann angezeigt werden.
@@ -37,13 +37,26 @@ Jede `antwort` enthält `protokoll` (diese Version: 1) und `ok`. Bei `ok: false`
 
 `{typ: 'engine'}`
 
-Lädt nur `engine.wasm`; danach gehen Partien ohne Netz (leicht). Antwort: `dauerMs`.
+Lädt nur die Engine; danach gehen Partien ohne Netz (leicht). Antwort: `dauerMs`.
+
+Liegen die Dateien unter Namen mit Inhalts-Hash (so liefert `web/` sie aus), nennt `dateien` sie, bei `engine` und `init`:
+
+```js
+dateien: {
+  engine: {js: '/wasm/simd/engine-<hash>.js', wasm: '/wasm/simd/engine-<hash>.wasm'},
+  policy: {url: '/models/gen007-<hash>.wznn', sha256: '<64 Hexziffern>'},
+  wert: {url: '/models/wert006-<hash>.wznn', sha256: '…'},
+}
+```
+
+Ohne `dateien` gelten die Namen aus `wasm/build.sh` und `models/` (Tests unter Node, `wasm/bench.html`).
 
 ### `init` (P-08, P-09)
 
-`{typ: 'init', modelle?: '../models/', policy?: 'gen007.wznn', wert?: 'wert006.wznn', fortschritt?: true}`
+`{typ: 'init', dateien?, modelle?: '../models/', policy?: 'gen007.wznn', wert?: 'wert006.wznn', fortschritt?: true}`
 
-Lädt `engine.wasm`, holt `SHA256SUMS` und beide Modelle per `fetch` (relativ zu `worker.js`), prüft die SHA-256-Summen
+Lädt die Engine, holt beide Modelle per `fetch` (relativ zum Worker) und prüft ihre SHA-256-Summen gegen `dateien` bzw.
+gegen `SHA256SUMS` neben den Modellen
 (`crypto.subtle`; ohne sicheren Kontext, z. B. `http://` im WLAN, rechnet die Engine selbst) und übergibt die Modelle der Engine.
 Antwort: `policy: {generation, architektur}`, `wert: {…}`, `zeiten: {engineMs, ladenMs, hashMs, parsenMs, gesamtMs}`.
 
@@ -71,15 +84,13 @@ Stufen:
 | --- | --- | --- |
 | `leicht` | `heuristik` (regelbasiert) | – |
 | `mittel` | `netz` (beste Aktion des Policy-Netzes) | gen007 |
-| `schwer` | `such:zeit=500ms` (Suche mit Policy-Prior und Wertnetz, 500 ms je Entscheidung) | gen007, wert006 |
+| `schwer` | `such:zeit=500ms` (Suche mit Policy-Prior und Wertnetz; Zeitbudget je `botStep`, siehe dort) | gen007, wert006 |
 
-Statt einer Stufe geht jede Bot-Angabe wie bei `wizard solo --gegner` im CLI, z. B. `such:samples=200` (feste Weltenzahl,
-deterministisch) oder `zufall`. Die Voreinstellung des CLI-Solo-Modus (`--gegner` nicht angegeben) ist `heuristik` = **leicht**;
-`--gegner netz` entspricht **mittel**, `--gegner such` entspricht **schwer**.
+Statt einer Stufe geht jede Bot-Angabe (`engine/bots/bot.h`), z. B. `such:samples=200` (feste Weltenzahl, deterministisch)
+oder `zufall`.
 
-Mit gleichem Seed, gleichen Stufen, dem Menschen auf Sitz 0 und gleichen Zügen verläuft die Partie wie im CLI-Solo-Modus (`wizard solo
---seed …`): gleiche Verteilung, gleicher erster Geber, gleiche Bot-Züge (außer bei Zeitbudget, dort hängt die Zahl der Welten
-von der Rechengeschwindigkeit ab).
+Gleicher Seed, gleiche Stufen und gleiche Züge ergeben dieselbe Partie: gleiche Verteilung, gleicher erster Geber, gleiche
+Bot-Züge (außer bei Zeitbudget, dort hängt die Zahl der Welten von der Rechengeschwindigkeit ab).
 
 Antwort: `amZug`, `menschAmZug`. Danach ist entweder der Mensch dran oder ein Bot (`botStep`).
 
@@ -130,7 +141,18 @@ vier Narren sind gleichwertig; eine Aktion nennt nur eines der Exemplare. Karten
 
 ### `botStep` (P-06)
 
-Ein Zug des Bots, der dran ist. Antwort: `amZug`, `menschAmZug`, `spielende`, `ereignisse` (neu seit dem Aufruf), `dauerMs`.
+`{typ: 'botStep', zeitMs?: 850}`
+
+Ein Zug des Bots, der dran ist. `zeitMs` ist die Bedenkzeit der Stufe `schwer` für diese Entscheidung: Die Engine begrenzt sie
+auf 500 bis 1500 ms; ohne Angabe gelten 500 ms. Andere Bots übergehen den Wert, ebenso Entscheidungen ohne Wahl. Die Suche
+endet früher, wenn sie 100.000 Welten durchgerechnet hat (in den ersten Runden).
+
+Die Oberfläche übergibt die Zeit, die die Anzeige ohnehin noch steht (`web/src/tisch.ts`): nach einem Zug im gewählten Tempo
+also dessen Anzeigedauer (langsam 1500, normal 850, schnell 350 ms, damit 500 ms), nach einem Stich bis zu 1500 ms. Die
+Wartezeit je Bot-Zug wird dadurch nicht länger als bei fester Bedenkzeit von 500 ms. Nur wer mit „Weiter“ abkürzt, während
+die Engine rechnet, wartet bis zum Ende der Bedenkzeit.
+
+Antwort: `amZug`, `menschAmZug`, `spielende`, `ereignisse` (neu seit dem Aufruf), `dauerMs`.
 Rundenwechsel geschehen automatisch: Nach dem letzten Stich folgen `rundenende` und `rundenstart` (bzw. `spielende`).
 
 ### `events` (P-07)
@@ -150,16 +172,15 @@ Rundenwechsel geschehen automatisch: Nach dem letzten Stich folgen `rundenende` 
 | `rundenende` | `runde`, `ansagen`, `stiche`, `punkte` (der Runde), `gesamt` |
 | `spielende` | `gesamt`, `sieger` |
 
-## Prüfung der Stufe „schwer“
+## Stufe „schwer“
 
-Stand W2: `schwer` ist die Suche mit 500 ms je Entscheidung, Policy-Prior `gen007` (k = 4, Masse 0,9) und Wertnetz `wert006`
-(ein Stich Heuristik, dann Wertnetz; nur im Kartenspiel, Ansage und Trumpfwahl per Rollout). Das ist die stärkste geprüfte
-Konfiguration; geändert wurde nichts. Belegt durch `bot_create_with` (`engine/bots/bot.c`: Solo-Bots bekommen beide Modelle) und
-den Anzeigenamen „Such 500ms +Wert(S) +Prior“ in `state.teilnehmer`, den `tests/test_api.c` prüft.
+Suche mit Policy-Prior `gen007` (k = 4, Masse 0,9) und Wertnetz `wert006` (ein Stich Heuristik, dann Wertnetz; nur im
+Kartenspiel, Ansage und Trumpfwahl per Rollout). `bot_create_with` (`engine/bots/bot.c`) gibt Solo-Bots beide Modelle; der
+Anzeigename „Such 500ms +Wert(S) +Prior“ in `state.teilnehmer` nennt das Mindestbudget, `tests/test_api.c` prüft ihn.
 
 ## Tests
 
-`tests/test_api.c` (nativ und als WebAssembly unter Node): P-01 Konfiguration, P-02 Presets, P-03 keine verdeckten Karten in
+`tests/test_api.c` (nativ und als WebAssembly unter Node): P-10 Bedenkzeit, P-01 Konfiguration, P-02 Presets, P-03 keine verdeckten Karten in
 `state` (gegen die Wahrheit geprüft, nach jedem Schritt ganzer Partien), P-04 legale Aktionen und gesperrte Ansage, P-05 Stufen mit
 Netz brauchen Modelle, P-06 komplette Partien, gleiche Partie bei gleichem Seed, P-07 Ereignisliste, P-08 SHA-256.
 `wasm/test_worker.mjs`: P-09 Worker unter Node (Prüfsumme, unbekanntes Preset, komplette Partie gegen fünf Bots).

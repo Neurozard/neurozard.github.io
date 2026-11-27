@@ -23,13 +23,13 @@ const klick = (id) => page.getByTestId(id).click();
 // Ladeanzeige und Ladefehler
 let freigeben;
 const sperre = new Promise((r) => { freigeben = r; });
-await context.route('**/models/gen007.wznn', async (route) => { await sperre; await route.fulfill({ status: 404, body: '' }); });
+await context.route('**/models/gen007-*.wznn', async (route) => { await sperre; await route.fulfill({ status: 404, body: '' }); });
 await page.goto(vorschau.url);
 await foto('start-laedt');
 freigeben();
 await page.getByRole('alert').waitFor();
 await foto('start-ladefehler');
-await context.unroute('**/models/gen007.wznn');
+await context.unroute('**/models/gen007-*.wznn');
 await page.reload();
 await page.getByText('Alle Stufen sind bereit.').waitFor();
 await foto('start');

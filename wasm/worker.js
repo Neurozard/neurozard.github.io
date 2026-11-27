@@ -1,12 +1,11 @@
 // Engine im Web Worker (Browser: new Worker('wasm/worker.js', {type: 'module'})); unter Node über worker_threads (Tests).
 // Protokoll: wasm/PROTOKOLL.md.
 
-// Variante mit SIMD: Browser worker.js?simd, Node workerData {simd: true}.
+// Variante mit SIMD ohne Angabe von `dateien`: Browser worker.js?simd, Node workerData {simd: true}.
 const inBrowser = typeof self !== 'undefined' && typeof self.postMessage === 'function';
 let port = inBrowser ? self : null;
-let createEngine = null;
+let simd = false;
 const setup = (async () => {
-  let simd = false;
   if (inBrowser) {
     simd = new URL(import.meta.url).searchParams.has('simd');
   } else {
@@ -14,7 +13,6 @@ const setup = (async () => {
     port = wt.parentPort;
     simd = Boolean(wt.workerData && wt.workerData.simd);
   }
-  createEngine = (await import(simd ? './simd/engine.js' : './engine.js')).default;
 })();
 
 let engine = null;
@@ -95,16 +93,18 @@ function parseSums(text) {
 
 let engineReady = null;
 
-function loadEngine() {
-  engineReady ||= startEngine().catch((e) => {
+function loadEngine(dateien) {
+  engineReady ||= startEngine(dateien).catch((e) => {
     engineReady = null;
     throw e;
   });
   return engineReady;
 }
 
-async function startEngine() {
-  engine = await createEngine();
+async function startEngine(dateien) {
+  const { default: createEngine } = await import(dateien ? dateien.js : simd ? './simd/engine.js' : './engine.js');
+  // Bei Dateinamen mit Inhalts-Hash findet engine.js seine .wasm-Datei nicht selbst.
+  engine = await createEngine(dateien ? { locateFile: () => new URL(dateien.wasm, import.meta.url).href } : {});
   const s = 'string';
   const n = 'number';
   api = {
@@ -113,7 +113,7 @@ async function startEngine() {
     state: engine.cwrap('api_state', s, []),
     legal: engine.cwrap('api_legal', s, []),
     apply: engine.cwrap('api_apply', s, [n]),
-    bot_step: engine.cwrap('api_bot_step', s, []),
+    bot_step: engine.cwrap('api_bot_step', s, [n]),
     events_since: engine.cwrap('api_events_since', s, [n]),
     sha256: engine.cwrap('api_sha256', s, [n, n]),
   };
@@ -121,10 +121,15 @@ async function startEngine() {
 
 async function init(msg) {
   const t0 = performance.now();
-  await loadEngine();
+  await loadEngine(msg.dateien?.engine);
   const base = new URL(msg.modelle || '../models/', import.meta.url);
-  const policyName = msg.policy || 'gen007.wznn';
-  const wertName = msg.wert || 'wert006.wznn';
+  // Ohne `dateien` stehen die Prüfsummen in SHA256SUMS neben den Modellen.
+  const modelle = ['policy', 'wert'].map((art) => {
+    const url = msg.dateien
+      ? new URL(msg.dateien[art].url, import.meta.url)
+      : new URL(msg[art] || (art === 'policy' ? 'gen007.wznn' : 'wert006.wznn'), base);
+    return { url, name: url.pathname.split('/').pop(), sha256: msg.dateien?.[art].sha256 };
+  });
   const tStart = performance.now();
   let geladen = 0;
   let gemeldet = 0;
@@ -135,19 +140,17 @@ async function init(msg) {
     gemeldet = now;
     port.postMessage({ id: msg.id, fortschritt: { geladen } });
   };
-  const [sumsText, policy, wert] = await Promise.all([
-    fetchOk(new URL('SHA256SUMS', base)).then((r) => r.text()),
-    fetchBytes(new URL(policyName, base), onChunk),
-    fetchBytes(new URL(wertName, base), onChunk),
+  const [sums, ...inhalte] = await Promise.all([
+    msg.dateien ? null : fetchOk(new URL('SHA256SUMS', base)).then((r) => r.text()).then(parseSums),
+    ...modelle.map((m) => fetchBytes(m.url, onChunk)),
   ]);
   const tFetch = performance.now();
-  const sums = parseSums(sumsText);
-  for (const [name, bytes] of [[policyName, policy], [wertName, wert]]) {
-    const want = sums.get(name);
+  for (const [i, { name, sha256: erwartet }] of modelle.entries()) {
+    const want = sums ? sums.get(name) : erwartet;
     if (!want) {
       return { protokoll: 1, ok: false, fehler: { code: 'pruefsumme', text: `${name} steht nicht in SHA256SUMS.` } };
     }
-    const got = await sha256(bytes);
+    const got = await sha256(inhalte[i]);
     if (got !== want) {
       return {
         protokoll: 1, ok: false,
@@ -155,6 +158,7 @@ async function init(msg) {
       };
     }
   }
+  const [policy, wert] = inhalte;
   const tHash = performance.now();
   const r = withBytes([policy, wert], ([pp, wp]) => call('load_models', pp, policy.length, wp, wert.length));
   const tLoad = performance.now();
@@ -167,7 +171,7 @@ async function init(msg) {
 async function handle(msg) {
   if (msg.typ === 'engine') {
     const t = performance.now();
-    await loadEngine();
+    await loadEngine(msg.dateien?.engine);
     return { protokoll: 1, ok: true, dauerMs: performance.now() - t };
   }
   if (msg.typ === 'init') return init(msg);
@@ -179,7 +183,7 @@ async function handle(msg) {
     case 'apply': return call('apply', msg.aktion | 0);
     case 'botStep': {
       const t = performance.now();
-      const r = call('bot_step');
+      const r = call('bot_step', msg.zeitMs | 0);
       r.dauerMs = performance.now() - t;
       return r;
     }
