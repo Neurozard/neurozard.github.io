@@ -10,7 +10,7 @@ Inhalt:
 | Pfad | Inhalt |
 | --- | --- |
 | `engine/` | Regelkern, Informationszustand, Bots (Heuristik, Netz, PIMC-Suche mit Policy-Prior und Wertnetz), Netz-Inferenz; Regeln in `engine/RULES.md` |
-| `models/` | Policy-Netz `gen004.wznn`, Wertnetz `wert006.wznn`, `SHA256SUMS`, Beschreibung in `MODELS.md` |
+| `models/` | Policy-Netz `gen007.wznn`, Wertnetz `wert006.wznn`, `SHA256SUMS`, Beschreibung in `MODELS.md` |
 | `wasm/` | C-API `api.c`, Web Worker `worker.js`, Protokoll `PROTOKOLL.md`, Build- und Testskripte, Messseite `bench.html` |
 | `web/` | Spieloberfläche (Vite, TypeScript, ohne Framework), Schrift Fira Sans (OFL), Browsertests |
 | `tests/` | Regel-, Szenario- und Engine-Tests (eigenes Mini-Framework `tests/test.h`) |

@@ -10,7 +10,7 @@ const ENGINE = ['engine.js', 'engine.wasm', 'simd/engine.js', 'simd/engine.wasm'
 const files = [
   ...ENGINE.map((f) => `wasm/${f}`),
   'wasm/worker.js',
-  'models/gen004.wznn',
+  'models/gen007.wznn',
   'models/wert006.wznn',
   'models/SHA256SUMS',
 ];

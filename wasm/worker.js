@@ -123,7 +123,7 @@ async function init(msg) {
   const t0 = performance.now();
   await loadEngine();
   const base = new URL(msg.modelle || '../models/', import.meta.url);
-  const policyName = msg.policy || 'gen004.wznn';
+  const policyName = msg.policy || 'gen007.wznn';
   const wertName = msg.wert || 'wert006.wznn';
   const tStart = performance.now();
   let geladen = 0;

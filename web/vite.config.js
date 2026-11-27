@@ -16,7 +16,7 @@ export default defineConfig({
   base: '/',
   plugins: [csp],
   // Fortschrittsanzeige: Content-Length zählt bei komprimierter Übertragung nicht die gelesenen Byte.
-  define: { __MODELL_BYTES__: bytes('gen004.wznn') + bytes('wert006.wznn') },
+  define: { __MODELL_BYTES__: bytes('gen007.wznn') + bytes('wert006.wznn') },
   build: {
     assetsInlineLimit: 0,
     modulePreload: { polyfill: false },

@@ -1,0 +1,19 @@
+# Golden-Hashes für WebAssembly (wasm/vergleich.c golden 200, unter Node; wasm/vergleich.sh golden).
+# Runden je Spielerzahl: 200, Verteil-Seeds ab 500000000, Such: 100 Welten; Modelle gen007 + wert006 (models/SHA256SUMS).
+# Gleich für build/wasm/vergleich-basis.js und vergleich-simd.js (emsdk 7.0.1); stimmen mit tests/golden/ überein.
+e3a6fdc090d7522c71b27a3fa85e8cf51e4808056318cc25ab7fae0bb6594bb2  heuristik 3p
+3e147390ec9439e08812c2c29371cdcfddb5b414f35cae5531710b2789516a95  heuristik 4p
+5f4111ecb94567bfe3875eb7d13f20baefcd92b5ca1444187814520aba2d820e  heuristik 5p
+298ca5b8942f6e841db179d73abecde438154caf7b2a910e7d5f1bc9a12a244b  heuristik 6p
+5649f6ae51da46a0f61dcc041f2812d24f40a421704ff27cf10a3a3513ac015d  such100 3p
+6fda9df77de3488112d8857edce32ffbc88b1c2eecfdd4d02961ea9406f1beb4  such100 4p
+d6d5174baa48c9a8e091095265db51918cadfdcf9166436cbf8e36aa765c3e99  such100 5p
+3a7216f69e13bbc2d573bd19d88c68327d5fb5013735252052669bf7c5547d97  such100 6p
+74d56b354a5910d90059d35663ab9906f7d7a2308ca4e437e7405b974e0dd6db  netz 3p
+fc93c1d0200982664065493ca26693510a5df5412965f8ee2b44337907b61194  netz 4p
+1e83ad03d636419ac3f987c4d8b3b079d0f8b2290bdc40678c0f123d55efc7ce  netz 5p
+e0da85bf8942aad0ba2612a0b9bcbe0d633746ff71bafb3415898a179a2c5276  netz 6p
+43a99addac97339faa3e48c473d4bdddaa757a3c843ab07751946bdfd7e92fb7  such100+wert+prior 3p
+37d19c2ddb299ab8ee5f76f158f37b4d7c6ed51af34a18b1c3bbae603cc7b921  such100+wert+prior 4p
+8ce85e749918d832ba028548f2970aa4282ac1689c12ff0f8555947c9cdd29a2  such100+wert+prior 5p
+cfa72d3ca9ec91e3061245667c39076d78d4a4bf4b307bd4748e783c215886a2  such100+wert+prior 6p

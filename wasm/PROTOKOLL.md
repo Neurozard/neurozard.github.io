@@ -41,7 +41,7 @@ Lädt nur `engine.wasm`; danach gehen Partien ohne Netz (leicht). Antwort: `daue
 
 ### `init` (P-08, P-09)
 
-`{typ: 'init', modelle?: '../models/', policy?: 'gen004.wznn', wert?: 'wert006.wznn', fortschritt?: true}`
+`{typ: 'init', modelle?: '../models/', policy?: 'gen007.wznn', wert?: 'wert006.wznn', fortschritt?: true}`
 
 Lädt `engine.wasm`, holt `SHA256SUMS` und beide Modelle per `fetch` (relativ zu `worker.js`), prüft die SHA-256-Summen
 (`crypto.subtle`; ohne sicheren Kontext, z. B. `http://` im WLAN, rechnet die Engine selbst) und übergibt die Modelle der Engine.
@@ -70,8 +70,8 @@ Stufen:
 | Stufe | Bot | Modelle |
 | --- | --- | --- |
 | `leicht` | `heuristik` (regelbasiert) | – |
-| `mittel` | `netz` (beste Aktion des Policy-Netzes) | gen004 |
-| `schwer` | `such:zeit=500ms` (Suche mit Policy-Prior und Wertnetz, 500 ms je Entscheidung) | gen004, wert006 |
+| `mittel` | `netz` (beste Aktion des Policy-Netzes) | gen007 |
+| `schwer` | `such:zeit=500ms` (Suche mit Policy-Prior und Wertnetz, 500 ms je Entscheidung) | gen007, wert006 |
 
 Statt einer Stufe geht jede Bot-Angabe wie bei `wizard solo --gegner` im CLI, z. B. `such:samples=200` (feste Weltenzahl,
 deterministisch) oder `zufall`. Die Voreinstellung des CLI-Solo-Modus (`--gegner` nicht angegeben) ist `heuristik` = **leicht**;
@@ -152,7 +152,7 @@ Rundenwechsel geschehen automatisch: Nach dem letzten Stich folgen `rundenende` 
 
 ## Prüfung der Stufe „schwer“
 
-Stand W2: `schwer` ist die Suche mit 500 ms je Entscheidung, Policy-Prior `gen004` (k = 4, Masse 0,9) und Wertnetz `wert006`
+Stand W2: `schwer` ist die Suche mit 500 ms je Entscheidung, Policy-Prior `gen007` (k = 4, Masse 0,9) und Wertnetz `wert006`
 (ein Stich Heuristik, dann Wertnetz; nur im Kartenspiel, Ansage und Trumpfwahl per Rollout). Das ist die stärkste geprüfte
 Konfiguration; geändert wurde nichts. Belegt durch `bot_create_with` (`engine/bots/bot.c`: Solo-Bots bekommen beide Modelle) und
 den Anzeigenamen „Such 500ms +Wert(S) +Prior“ in `state.teilnehmer`, den `tests/test_api.c` prüft.

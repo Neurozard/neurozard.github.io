@@ -125,8 +125,8 @@ test('„leicht“ ist spielbar, während die Modelle noch laden', async ({ cont
 });
 
 for (const [fall, muster, antwort] of [
-  ['Ladefehler', '**/models/gen004.wznn', { status: 404, body: '' }],
-  ['falsche Prüfsumme', '**/models/gen004.wznn', { status: 200, body: 'beschädigt' }],
+  ['Ladefehler', '**/models/gen007.wznn', { status: 404, body: '' }],
+  ['falsche Prüfsumme', '**/models/gen007.wznn', { status: 200, body: 'beschädigt' }],
 ]) {
   test(`${fall}: klare Meldung, „leicht“ bleibt spielbar, neuer Versuch gelingt`, async ({ context, page, protokoll }) => {
     protokoll.erwarteFehler = fall === 'Ladefehler';
