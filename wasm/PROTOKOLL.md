@@ -149,8 +149,10 @@ endet früher, wenn sie 100.000 Welten durchgerechnet hat (in den ersten Runden)
 
 Die Oberfläche übergibt die Zeit, die die Anzeige ohnehin noch steht (`web/src/tisch.ts`): nach einem Zug im gewählten Tempo
 also dessen Anzeigedauer (langsam 1500, normal 850, schnell 350 ms, damit 500 ms), nach einem Stich bis zu 1500 ms. Die
-Wartezeit je Bot-Zug wird dadurch nicht länger als bei fester Bedenkzeit von 500 ms. Nur wer mit „Weiter“ abkürzt, während
-die Engine rechnet, wartet bis zum Ende der Bedenkzeit.
+Wartezeit je Bot-Zug wird dadurch nicht länger als bei fester Bedenkzeit von 500 ms.
+
+Einschränkung: Wer während der Suche „Weiter“ wählt, wartet bis zum Ende der Bedenkzeit, also bis zu 1,5 s. Der Aufruf
+blockiert den Worker. Später soll die Suche in Scheiben rechnen, damit „Weiter“ sofort greift.
 
 Antwort: `amZug`, `menschAmZug`, `spielende`, `ereignisse` (neu seit dem Aufruf), `dauerMs`.
 Rundenwechsel geschehen automatisch: Nach dem letzten Stich folgen `rundenende` und `rundenstart` (bzw. `spielende`).
