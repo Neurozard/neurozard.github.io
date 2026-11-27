@@ -22,13 +22,15 @@ Jede `antwort` enthält `protokoll` (diese Version: 1) und `ok`. Bei `ok: false`
 | `modell` | Modelldatei unlesbar oder falscher Typ; Stufe mit Netz ohne geladene Modelle |
 | `laden` | eine Modelldatei oder `SHA256SUMS` ließ sich nicht holen (Netz, HTTP-Status) |
 | `konfiguration` | `newGame`: Konfiguration ungültig |
-| `regeln` | `newGame`: Preset unbekannt, Varianten oder Sonderkarten-Auswahl (gibt es in Version 1 noch nicht) |
+| `regeln` | `newGame`, `import`: Preset unbekannt, Varianten oder Sonderkarten-Auswahl (gibt es in Version 1 noch nicht) |
 | `stufe` | `newGame`: Stufe bzw. Bot-Angabe unbekannt |
 | `keine_partie` | noch kein `newGame` |
 | `nicht_am_zug`, `mensch_am_zug` | `apply` bzw. `botStep` zur falschen Zeit |
-| `illegale_aktion` | `apply` mit einer Aktion, die nicht in `legal` steht |
+| `illegale_aktion` | `apply` mit einer Aktion, die nicht in `legal` steht; `import`: Aktion an ihrer Stelle nicht erlaubt |
 | `spiel_vorbei` | Partie beendet |
 | `bereich` | `events` mit einer Nummer außerhalb der Liste |
+| `spielstand` | `import`: kein vollständiges JSON-Objekt (abgeschnitten), Feld fehlt, Aktion keine Zahl von 0 bis 168 |
+| `format` | `import`: unbekanntes Format des Spielstands |
 | `keine_engine`, `nachricht`, `intern`, `speicher` | Programmfehler oder kein Speicher |
 
 ## Nachrichten
@@ -174,6 +176,37 @@ Rundenwechsel geschehen automatisch: Nach dem letzten Stich folgen `rundenende` 
 | `rundenende` | `runde`, `ansagen`, `stiche`, `punkte` (der Runde), `gesamt` |
 | `spielende` | `gesamt`, `sieger` |
 
+### `export`, `import` (P-11)
+
+`{typ: 'export'}` liefert den Spielstand der laufenden Partie unter `stand`, daneben für die Anzeige `runde`, `runden`, `spieler`
+und `spielende`:
+
+```js
+stand: {
+  format: 1,
+  preset: '25-jahre-hausregel',
+  config: {spieler: 3, mensch: 0, stufen: ['mittel', 'mittel']},   // je Bot in Sitzreihenfolge ohne den Menschen
+  seed: '123456789',                                               // immer als Text
+  aktionen: [150, 149, 37, 12, …],                                 // jede ausgeführte Aktion (Mensch und Bots), Index 0–168
+}
+```
+
+`{typ: 'import', stand}` (Objekt oder JSON-Text) baut die Partie neu auf: Seed und Konfiguration wie bei `newGame`, dann jede
+Aktion der Reihe nach, jeweils erst auf Legalität geprüft. Bot-Aktionen werden aus der Liste übernommen, nicht neu berechnet (die
+Suche mit Zeitbudget ist nicht reproduzierbar). Danach steht die Partie genau dort, wo exportiert wurde, auch mitten im Stich, vor
+einer Sonderkarten-Entscheidung oder während ein Bot am Zug ist (dann weiter mit `botStep`); `events` liefert alle Ereignisse ab
+Partiebeginn. Antwort: `amZug`, `menschAmZug`, `spielende`, `runde`, `aktionen` (Anzahl).
+
+Die Modelle stehen nicht im Spielstand: Er bleibt nach einem Modell-Update gültig, solange Format und Preset passen. Stufen mit
+Netz brauchen beim Import wie bei `newGame` geladene Modelle (sonst `modell`).
+
+Fehler (`spielstand`, `format`, `regeln`, `illegale_aktion` mit Nummer der Aktion, dazu die Codes von `newGame`) lassen die
+vorige Partie unverändert; es gibt keinen halben Zustand. Größe am Ende der längsten Partie (3 Spieler, 20 Runden): etwa
+2,4 KB bei rund 750 Aktionen.
+
+Damit eine importierte Partie genauso weitergeht wie ohne Unterbrechung, ziehen Bots ihren Zufall je Entscheidung neu aus Seed,
+Sitz und Zahl der bisherigen Aktionen; zwischen zwei Entscheidungen hält die Engine keinen Zufallszustand.
+
 ## Stufe „schwer“
 
 Suche mit Policy-Prior `gen007` (k = 4, Masse 0,9) und Wertnetz `wert006` (ein Stich Heuristik, dann Wertnetz; nur im
@@ -184,5 +217,10 @@ Anzeigename „Such 500ms +Wert(S) +Prior“ in `state.teilnehmer` nennt das Min
 
 `tests/test_api.c` (nativ und als WebAssembly unter Node): P-10 Bedenkzeit, P-01 Konfiguration, P-02 Presets, P-03 keine verdeckten Karten in
 `state` (gegen die Wahrheit geprüft, nach jedem Schritt ganzer Partien), P-04 legale Aktionen und gesperrte Ansage, P-05 Stufen mit
-Netz brauchen Modelle, P-06 komplette Partien, gleiche Partie bei gleichem Seed, P-07 Ereignisliste, P-08 SHA-256.
-`wasm/test_worker.mjs`: P-09 Worker unter Node (Prüfsumme, unbekanntes Preset, komplette Partie gegen fünf Bots).
+Netz brauchen Modelle, P-06 komplette Partien, gleiche Partie bei gleichem Seed, P-07 Ereignisliste, P-08 SHA-256, P-11 Spielstand:
+500 Partien (3–6 Spieler, feste Seeds, Bots mit fester Weltenzahl) an zufälliger Stelle exportiert und importiert, Zustands-Prüfsumme
+(`api_zustand_pruefsumme`, nur für Tests) vorher gleich nachher und gleicher Endzustand wie ohne Unterbrechung (`make test` 60
+Partien, `make check` und `wasm/test.sh` 500); manipulierte Stände (illegale Aktion, falsches Preset und Format, jeder abgeschnittene
+Anfang) werden abgelehnt, ohne die laufende Partie zu ändern.
+`wasm/test_worker.mjs`: P-09 Worker unter Node (Prüfsumme, unbekanntes Preset, komplette Partie gegen fünf Bots, Spielstand
+über `export`/`import`).

@@ -105,12 +105,12 @@ typedef struct {
     int child, next;
 } JNode;
 
-enum { J_MAX = 128, J_DEPTH = 8 };
+enum { J_MAX = 128, J_MAX_STAND = 4096, J_DEPTH = 8 };
 
 typedef struct {
     const char *p;
-    JNode n[J_MAX];
-    int count;
+    JNode *n;
+    int count, cap;
     bool err;
 } JParser;
 
@@ -134,7 +134,7 @@ static bool j_string(JParser *j, const char **s, int *len) {
 
 static int j_value(JParser *j, int depth) {
     j_ws(j);
-    if (j->err || j->count >= J_MAX || depth > J_DEPTH) { j->err = true; return -1; }
+    if (j->err || j->count >= j->cap || depth > J_DEPTH) { j->err = true; return -1; }
     int id = j->count++;
     JNode *n = &j->n[id];
     memset(n, 0, sizeof *n);
@@ -235,11 +235,13 @@ typedef struct {
     uint64_t seed;
     Sim sim;
     SeatBot bots[MAX_PLAYERS];
-    Rng rng[MAX_PLAYERS];
     char level[MAX_PLAYERS][64];
     Buf events;
     int *ev_off;
     int ev_n, ev_cap;
+    /* Alle ausgeführten Aktionen (Mensch und Bots) als Index (action_to_index): daraus baut api_import die Partie wieder auf. */
+    uint8_t *acts;
+    int act_n, act_cap;
 } Game;
 
 static Game g_game;
@@ -441,10 +443,39 @@ static const char *moved(int from) {
     return finish();
 }
 
-static void game_free(void) {
-    free(g_game.events.s);
-    free(g_game.ev_off);
-    memset(&g_game, 0, sizeof g_game);
+static void game_release(Game *g) {
+    free(g->events.s);
+    free(g->ev_off);
+    free(g->acts);
+    memset(g, 0, sizeof *g);
+}
+
+static void game_free(void) { game_release(&g_game); }
+
+/* Führt eine (legale) Aktion aus, merkt sie für api_export und schreibt die Ereignisse. false bei internem Fehler oder ohne Speicher. */
+static bool execute(Action a) {
+    Game *g = &g_game;
+    int idx = action_to_index(a);
+    if (idx < 0 || idx >= NUM_ACTIONS) return false;
+    if (g->act_n == g->act_cap) {
+        int cap = g->act_cap ? 2 * g->act_cap : 512;
+        uint8_t *n = realloc(g->acts, (size_t)cap);
+        if (!n) return false;
+        g->acts = n;
+        g->act_cap = cap;
+    }
+    RoundEvent ev;
+    if (!sim_step(&g->sim, a, &ev)) return false;
+    g->acts[g->act_n++] = (uint8_t)idx;
+    emit_action(&ev);
+    return advance() && !g->events.oom;
+}
+
+/* Zufall eines Bots für seine nächste Entscheidung: nur aus Seed, Sitz und Zahl der bisherigen Aktionen. So hängt kein Zustand
+ * zwischen den Entscheidungen, und eine aus dem Spielstand wiederhergestellte Partie geht genauso weiter wie ohne Unterbrechung. */
+static void bot_rng(Rng *rng, int seat) {
+    uint64_t x = g_game.seed ^ (0xA24BAED4963EE407ULL * (uint64_t)(seat + 1)) ^ (0x9E3779B97F4A7C15ULL * (uint64_t)(g_game.act_n + 1));
+    rng_seed(rng, splitmix64_next(&x));
 }
 
 const char *api_load_models(const uint8_t *policy, size_t policy_len, const uint8_t *wert, size_t wert_len) {
@@ -519,58 +550,61 @@ static const char *check_rules(const JParser *j, int regeln, const Preset **out)
     return NULL;
 }
 
-const char *api_new_game(const char *config_json) {
-    static JParser j;
-    memset(&j, 0, sizeof j);
-    j.p = config_json ? config_json : "";
-    int root = j_value(&j, 0);
-    j_ws(&j);
-    if (root < 0 || j.err || *j.p || j.n[root].t != J_OBJ) return fail("konfiguration", "Die Konfiguration ist kein gültiges JSON-Objekt.");
-    int sp = j_get(&j, root, "spieler");
-    if (sp < 0 || j.n[sp].t != J_NUM || j.n[sp].num != (int)j.n[sp].num || j.n[sp].num < MIN_PLAYERS || j.n[sp].num > MAX_PLAYERS)
-        return fail("konfiguration", "„spieler“ muss eine Zahl von 3 bis 6 sein.");
-    int players = (int)j.n[sp].num;
-    int human = 0, hm = j_get(&j, root, "mensch");
-    if (hm >= 0) {
-        if (j.n[hm].t != J_NUM || j.n[hm].num != (int)j.n[hm].num || j.n[hm].num < 0 || j.n[hm].num >= players)
-            return fail("konfiguration", "„mensch“ muss ein Sitz von 0 bis %d sein.", players - 1);
-        human = (int)j.n[hm].num;
-    }
+typedef struct {
+    int players, human;
     uint64_t seed;
-    if (!parse_seed(&j, j_get(&j, root, "seed"), &seed))
-        return fail("konfiguration", "„seed“ fehlt oder ist ungültig (ganze Zahl ab 0; größer als 2^53 als Text).");
     const Preset *preset;
-    const char *why = check_rules(&j, j_get(&j, root, "regeln"), &preset);
-    if (why) return fail("regeln", "%s", why);
-
     char level[MAX_PLAYERS][64];
-    int st = j_get(&j, root, "stufen");
-    int nlev = 0, cur = -1;
+} GameCfg;
+
+/* Liest „spieler“, „mensch“ und „stufen“ aus dem Objekt `obj` (api_new_game, Spielstand). NULL oder die Fehlerantwort. */
+static const char *read_seats(const JParser *j, int obj, GameCfg *c) {
+    int sp = j_get(j, obj, "spieler");
+    if (sp < 0 || j->n[sp].t != J_NUM || j->n[sp].num != (int)j->n[sp].num || j->n[sp].num < MIN_PLAYERS || j->n[sp].num > MAX_PLAYERS)
+        return fail("konfiguration", "„spieler“ muss eine Zahl von 3 bis 6 sein.");
+    int players = c->players = (int)j->n[sp].num;
+    c->human = 0;
+    int hm = j_get(j, obj, "mensch");
+    if (hm >= 0) {
+        if (j->n[hm].t != J_NUM || j->n[hm].num != (int)j->n[hm].num || j->n[hm].num < 0 || j->n[hm].num >= players)
+            return fail("konfiguration", "„mensch“ muss ein Sitz von 0 bis %d sein.", players - 1);
+        c->human = (int)j->n[hm].num;
+    }
+    memset(c->level, 0, sizeof c->level);
+    int st = j_get(j, obj, "stufen");
     if (st < 0) {
-        for (int p = 0; p < players; p++) snprintf(level[p], sizeof level[p], "leicht");
-    } else if (j.n[st].t == J_STR) {
-        for (int p = 0; p < players; p++) j_copy(&j, st, level[p], sizeof level[p]);
-    } else if (j.n[st].t == J_ARR) {
-        for (cur = j.n[st].child; cur >= 0; cur = j.n[cur].next) nlev++;
+        for (int p = 0; p < players; p++)
+            if (p != c->human) snprintf(c->level[p], sizeof c->level[p], "leicht");
+    } else if (j->n[st].t == J_STR) {
+        for (int p = 0; p < players; p++)
+            if (p != c->human) j_copy(j, st, c->level[p], sizeof c->level[p]);
+    } else if (j->n[st].t == J_ARR) {
+        int nlev = 0;
+        for (int cur = j->n[st].child; cur >= 0; cur = j->n[cur].next) nlev++;
         if (nlev != players - 1) return fail("konfiguration", "„stufen“ braucht %d Einträge (einen je Bot) oder einen Text für alle.", players - 1);
-        cur = j.n[st].child;
+        int cur = j->n[st].child;
         for (int p = 0; p < players; p++) {
-            if (p == human) continue;
-            if (j.n[cur].t != J_STR) return fail("konfiguration", "Jede Stufe muss ein Text sein.");
-            j_copy(&j, cur, level[p], sizeof level[p]);
-            cur = j.n[cur].next;
+            if (p == c->human) continue;
+            if (j->n[cur].t != J_STR) return fail("konfiguration", "Jede Stufe muss ein Text sein.");
+            j_copy(j, cur, c->level[p], sizeof c->level[p]);
+            cur = j->n[cur].next;
         }
     } else {
         return fail("konfiguration", "„stufen“ muss ein Text oder eine Liste sein.");
     }
+    return NULL;
+}
 
+/* Legt die Partie an (ersetzt eine laufende) und teilt die erste Runde aus. NULL oder die Fehlerantwort; schlägt das Anlegen der
+ * Bots fehl, bleibt die laufende Partie unberührt. */
+static const char *start_game(const GameCfg *c) {
     SeatBot bots[MAX_PLAYERS];
     BotModels models = {g_policy, g_wert};
-    for (int p = 0; p < players; p++) {
-        if (p == human) continue;
-        const char *spec = level[p];
+    for (int p = 0; p < c->players; p++) {
+        if (p == c->human) continue;
+        const char *spec = c->level[p];
         for (size_t i = 0; i < sizeof LEVELS / sizeof LEVELS[0]; i++) {
-            if (strcmp(level[p], LEVELS[i].stufe) != 0) continue;
+            if (strcmp(c->level[p], LEVELS[i].stufe) != 0) continue;
             if (LEVELS[i].needs_models && (!g_policy || !g_wert))
                 return fail("modell", "Die Stufe „%s“ braucht die Modelle (erst api_load_models).", LEVELS[i].stufe);
             spec = LEVELS[i].spec;
@@ -581,25 +615,38 @@ const char *api_new_game(const char *config_json) {
 
     game_free();
     Game *g = &g_game;
-    g->players = players;
-    g->human = human;
-    g->preset = preset;
-    g->seed = seed;
+    g->players = c->players;
+    g->human = c->human;
+    g->preset = c->preset;
+    g->seed = c->seed;
     memcpy(g->bots, bots, sizeof bots);
-    memcpy(g->level, level, sizeof level);
-    RuleConfig cfg = preset->config(players);
-    uint64_t fd = seed;
-    int first_dealer = (int)(splitmix64_next(&fd) % (uint64_t)players);
-    if (sim_init(&g->sim, &cfg, first_dealer, seed, (1u << players) - 1) != SETUP_OK) return fail("intern", "Partie lässt sich nicht anlegen.");
-    for (int p = 0; p < players; p++) {
-        uint64_t x = seed ^ (0xA24BAED4963EE407ULL * (uint64_t)(p + 1));   /* fest je Platz */
-        rng_seed(&g->rng[p], splitmix64_next(&x));
-    }
+    memcpy(g->level, c->level, sizeof c->level);
+    RuleConfig cfg = c->preset->config(c->players);
+    uint64_t fd = c->seed;
+    int first_dealer = (int)(splitmix64_next(&fd) % (uint64_t)c->players);
+    if (sim_init(&g->sim, &cfg, first_dealer, c->seed, (1u << c->players) - 1) != SETUP_OK) return fail("intern", "Partie lässt sich nicht anlegen.");
     if (!sim_start_round(&g->sim)) return fail("intern", "Runde lässt sich nicht austeilen.");
     g->active = true;
     emit_round_start();
+    return NULL;
+}
+
+const char *api_new_game(const char *config_json) {
+    static JNode nodes[J_MAX];
+    JParser j = {.p = config_json ? config_json : "", .n = nodes, .cap = J_MAX};
+    int root = j_value(&j, 0);
+    j_ws(&j);
+    if (root < 0 || j.err || *j.p || j.n[root].t != J_OBJ) return fail("konfiguration", "Die Konfiguration ist kein gültiges JSON-Objekt.");
+    GameCfg c;
+    const char *err = read_seats(&j, root, &c);
+    if (err) return err;
+    if (!parse_seed(&j, j_get(&j, root, "seed"), &c.seed))
+        return fail("konfiguration", "„seed“ fehlt oder ist ungültig (ganze Zahl ab 0; größer als 2^53 als Text).");
+    const char *why = check_rules(&j, j_get(&j, root, "regeln"), &c.preset);
+    if (why) return fail("regeln", "%s", why);
+    if ((err = start_game(&c)) != NULL) return err;
     begin(true);
-    b_printf(&g_out, ",\"amZug\":%d,\"menschAmZug\":%s", to_move(), to_move() == human ? "true" : "false");
+    b_printf(&g_out, ",\"amZug\":%d,\"menschAmZug\":%s", to_move(), to_move() == c.human ? "true" : "false");
     return finish();
 }
 
@@ -794,10 +841,7 @@ const char *api_apply(int aktion) {
     for (int i = 0; i < n; i++) found |= a.type != ACT_NONE && action_equal(legal[i], a);
     if (!found || !round_is_legal(&g->sim.r, a)) return fail("illegale_aktion", "Die Aktion %d ist jetzt nicht erlaubt.", aktion);
     int from = g->ev_n;
-    RoundEvent ev;
-    if (!sim_step(&g->sim, a, &ev)) return fail("intern", "Interner Fehler beim Ausführen.");
-    emit_action(&ev);
-    if (!advance()) return fail("intern", "Runde lässt sich nicht austeilen.");
+    if (!execute(a)) return fail("intern", "Interner Fehler beim Ausführen.");
     return moved(from);
 }
 
@@ -812,13 +856,12 @@ const char *api_bot_step(int zeit_ms) {
         if (zeit_ms < API_BEDENKZEIT_MIN) zeit_ms = API_BEDENKZEIT_MIN;
         bot.bot.sp.time_ms = zeit_ms > API_BEDENKZEIT_MAX ? API_BEDENKZEIT_MAX : zeit_ms;
     }
-    Action a = seatbot_choose(&bot, &g->sim.r, &g->sim.info[p], &g->rng[p]);
+    Rng rng;
+    bot_rng(&rng, p);
+    Action a = seatbot_choose(&bot, &g->sim.r, &g->sim.info[p], &rng);
     if (!round_is_legal(&g->sim.r, a)) return fail("intern", "Bot auf Sitz %d wählte eine illegale Aktion.", p);
     int from = g->ev_n;
-    RoundEvent ev;
-    if (!sim_step(&g->sim, a, &ev)) return fail("intern", "Interner Fehler beim Ausführen.");
-    emit_action(&ev);
-    if (!advance()) return fail("intern", "Runde lässt sich nicht austeilen.");
+    if (!execute(a)) return fail("intern", "Interner Fehler beim Ausführen.");
     return moved(from);
 }
 
@@ -842,4 +885,204 @@ const char *api_sha256(const uint8_t *data, size_t len) {
     begin(true);
     b_printf(&g_out, ",\"sha256\":\"%s\"", hex);
     return finish();
+}
+
+/* --- Spielstand (Export/Import) --------------------------------------------------------------------------------------------- */
+
+static void stand_json(Buf *b) {
+    const Game *g = &g_game;
+    b_printf(b, "{\"format\":%d,\"preset\":", API_SPIELSTAND_FORMAT);
+    b_str(b, g->preset->name);
+    b_printf(b, ",\"config\":{\"spieler\":%d,\"mensch\":%d,\"stufen\":[", g->players, g->human);
+    for (int p = 0, k = 0; p < g->players; p++) {
+        if (p == g->human) continue;
+        if (k++) b_puts(b, ",");
+        b_str(b, g->level[p]);
+    }
+    b_printf(b, "]},\"seed\":\"%llu\",\"aktionen\":[", (unsigned long long)g->seed);
+    for (int i = 0; i < g->act_n; i++) b_printf(b, "%s%d", i ? "," : "", g->acts[i]);
+    b_puts(b, "]}");
+}
+
+const char *api_export(void) {
+    const Game *g = &g_game;
+    if (!g->active) return fail("keine_partie", "Es läuft keine Partie (erst api_new_game).");
+    begin(true);
+    b_printf(&g_out, ",\"runde\":%d,\"runden\":%d,\"spieler\":%d,\"spielende\":%s,\"stand\":", g->sim.r.round, g->sim.g.rounds_total, g->players,
+             g->over ? "true" : "false");
+    stand_json(&g_out);
+    return finish();
+}
+
+/* Prüft den Aufbau des Spielstands, ohne die laufende Partie anzurühren. NULL oder die Fehlerantwort; *acts zeigt auf die Liste. */
+static const char *read_stand(const JParser *j, int root, GameCfg *c, int *acts) {
+    if (root < 0 || j->err || *j->p || j->n[root].t != J_OBJ)
+        return fail("spielstand", "Der Spielstand ist kein vollständiges JSON-Objekt (abgeschnitten oder beschädigt).");
+    int fm = j_get(j, root, "format");
+    if (fm < 0 || j->n[fm].t != J_NUM) return fail("spielstand", "Dem Spielstand fehlt „format“.");
+    if (j->n[fm].num != API_SPIELSTAND_FORMAT)
+        return fail("format", "Spielstand im Format %g; diese Version liest nur Format %d.", j->n[fm].num, API_SPIELSTAND_FORMAT);
+    int pr = j_get(j, root, "preset");
+    if (pr < 0 || j->n[pr].t != J_STR) return fail("spielstand", "Dem Spielstand fehlt „preset“.");
+    c->preset = NULL;
+    for (size_t i = 0; i < sizeof PRESETS / sizeof PRESETS[0]; i++)
+        if (j_is(j, pr, PRESETS[i].name)) c->preset = &PRESETS[i];
+    if (!c->preset) return fail("regeln", "Der Spielstand nutzt ein unbekanntes Regel-Preset. Diese Version kennt nur „25-jahre-hausregel“.");
+    int cf = j_get(j, root, "config");
+    if (cf < 0 || j->n[cf].t != J_OBJ) return fail("spielstand", "Dem Spielstand fehlt „config“.");
+    const char *err = read_seats(j, cf, c);
+    if (err) return err;
+    if (!parse_seed(j, j_get(j, root, "seed"), &c->seed)) return fail("spielstand", "„seed“ im Spielstand fehlt oder ist ungültig.");
+    *acts = j_get(j, root, "aktionen");
+    if (*acts < 0 || j->n[*acts].t != J_ARR) return fail("spielstand", "Dem Spielstand fehlt die Liste „aktionen“.");
+    int i = 0;
+    for (int a = j->n[*acts].child; a >= 0; a = j->n[a].next, i++) {
+        double v = j->n[a].num;
+        if (j->n[a].t != J_NUM || v != (int)v || v < 0 || v >= NUM_ACTIONS)
+            return fail("spielstand", "Aktion Nr. %d im Spielstand ist keine Aktionsnummer (0 bis %d).", i, NUM_ACTIONS - 1);
+    }
+    return NULL;
+}
+
+/* Baut die Partie aus dem Spielstand neu auf. Läuft g_game, ohne die vorige Partie zu kennen; NULL oder die Fehlerantwort. */
+static const char *replay(const JParser *j, const GameCfg *c, int acts) {
+    const char *err = start_game(c);
+    if (err) return err;
+    int i = 0;
+    for (int a = j->n[acts].child; a >= 0; a = j->n[a].next, i++) {
+        Action act = action_from_index((int)j->n[a].num);
+        if (g_game.over || act.type == ACT_NONE || !round_is_legal(&g_game.sim.r, act))
+            return fail("illegale_aktion", "Aktion Nr. %d (%d) im Spielstand ist an dieser Stelle nicht erlaubt%s.", i, (int)j->n[a].num,
+                        g_game.over ? " (Partie schon beendet)" : "");
+        if (!execute(act)) return fail("intern", "Interner Fehler beim Wiederholen von Aktion Nr. %d.", i);
+    }
+    return NULL;
+}
+
+const char *api_import(const char *stand_json_text) {
+    JParser j = {.p = stand_json_text ? stand_json_text : "", .cap = J_MAX_STAND};
+    j.n = malloc(sizeof *j.n * (size_t)j.cap);
+    if (!j.n) return fail("speicher", "Speicher voll");
+    int root = j_value(&j, 0);
+    j_ws(&j);
+    GameCfg c;
+    int acts = -1;
+    const char *err = read_stand(&j, root, &c, &acts);
+    if (!err) {
+        /* Die laufende Partie bleibt beiseite, bis die neue vollständig steht: Bei einem Fehler gibt es keinen halben Zustand. */
+        Game saved = g_game;
+        memset(&g_game, 0, sizeof g_game);
+        err = replay(&j, &c, acts);
+        if (err) {
+            game_free();
+            g_game = saved;
+        } else {
+            game_release(&saved);
+        }
+    }
+    free(j.n);
+    if (err) return err;
+    begin(true);
+    int cur = to_move();
+    b_printf(&g_out, ",\"amZug\":%d,\"menschAmZug\":%s,\"spielende\":%s,\"runde\":%d,\"aktionen\":%d", cur, cur == g_game.human ? "true" : "false",
+             g_game.over ? "true" : "false", g_game.sim.r.round, g_game.act_n);
+    return finish();
+}
+
+/* --- Zustands-Prüfsumme (Tests) --------------------------------------------------------------------------------------------- */
+
+static void h_u64(Sha256 *s, uint64_t v) {
+    uint8_t b[8];
+    for (int i = 0; i < 8; i++) b[i] = (uint8_t)(v >> (8 * i));
+    sha256_update(s, b, 8);
+}
+
+static void h_cs(Sha256 *s, CardSet c) {
+    h_u64(s, (uint64_t)c);
+    h_u64(s, (uint64_t)(c >> 64));
+}
+
+static void h_bytes(Sha256 *s, const void *p, size_t n) {
+    h_u64(s, n);
+    if (n) sha256_update(s, p, n);
+}
+
+static void h_cfg(Sha256 *s, const RuleConfig *c) {
+    uint8_t b[] = {c->players, c->special_mask, c->house_rule, c->dealer_may_pick_no_trump, c->cloud_suit_any, c->cloud_keeps_house_rule,
+                   c->bomb_lead_binds_suit, c->cloud_before_juggler};
+    sha256_update(s, b, sizeof b);
+}
+
+static void h_round(Sha256 *s, const RoundState *r) {
+    for (int p = 0; p < MAX_PLAYERS; p++) h_cs(s, r->hands[p]);
+    h_cs(s, r->stack);
+    h_cs(s, r->played);
+    h_cs(s, r->out);
+    h_cfg(s, &r->cfg);
+    uint8_t b[] = {r->round, r->dealer, r->phase, r->current, r->leader, r->trick_len, r->tricks_played, r->bomb_tricks, r->bids_made,
+                   r->pass_count, r->werewolf_player, r->trump_card, (uint8_t)r->trump, (uint8_t)r->trick_suit, r->trick_free,
+                   r->juggler_pending, r->cloud_pending};
+    sha256_update(s, b, sizeof b);
+    h_bytes(s, r->bids, sizeof r->bids);
+    h_bytes(s, r->tricks_won, sizeof r->tricks_won);
+    h_bytes(s, r->trick_card, sizeof r->trick_card);
+    h_bytes(s, r->trick_var, sizeof r->trick_var);
+    h_bytes(s, r->pass_pick, sizeof r->pass_pick);
+}
+
+static void h_info(Sha256 *s, const InfoState *is) {
+    h_cfg(s, &is->cfg);
+    uint8_t b[] = {is->me, is->round, is->dealer, is->phase, is->current, is->leader, is->trick_len, is->tricks_played, is->bomb_tricks,
+                   is->bids_made, is->pass_count, is->werewolf_player, is->trump_card, is->stack_size, (uint8_t)is->trump,
+                   (uint8_t)is->trick_suit, is->trick_free, is->juggler_pending, is->cloud_pending, is->pass_pick, is->given, is->received};
+    sha256_update(s, b, sizeof b);
+    h_bytes(s, is->bids, sizeof is->bids);
+    h_bytes(s, is->tricks_won, sizeof is->tricks_won);
+    h_bytes(s, is->trick_card, sizeof is->trick_card);
+    h_bytes(s, is->trick_var, sizeof is->trick_var);
+    h_cs(s, is->played);
+    h_cs(s, is->out);
+    for (int t = 0; t < MAX_ROUND_CARDS; t++) {
+        const TrickRecord *tr = &is->tricks[t];
+        h_bytes(s, tr->cards, sizeof tr->cards);
+        h_bytes(s, tr->vars, sizeof tr->vars);
+        uint8_t x[] = {tr->leader, tr->winner, tr->bombed};
+        sha256_update(s, x, sizeof x);
+    }
+    h_cs(s, is->hand);
+    h_bytes(s, is->void_suits, sizeof is->void_suits);
+    for (int p = 0; p < MAX_PLAYERS; p++) h_cs(s, is->known[p]);
+    h_cs(s, is->unknown);
+}
+
+void api_zustand_pruefsumme(char hex[65]) {
+    const Game *g = &g_game;
+    Sha256 s;
+    sha256_init(&s);
+    uint8_t head[] = {g->active, g->over, (uint8_t)g->players, (uint8_t)g->human, (uint8_t)(g->preset ? g->preset - PRESETS : 0xFF)};
+    sha256_update(&s, head, sizeof head);
+    h_u64(&s, g->seed);
+    for (int p = 0; p < MAX_PLAYERS; p++) {
+        char label[96] = "";
+        if (p < g->players && p != g->human) bot_label(&g->bots[p].bot, label, sizeof label);
+        h_bytes(&s, g->level[p], strlen(g->level[p]));
+        h_bytes(&s, label, strlen(label));
+    }
+    /* Simulator: Spielstand, Wahrheit der Runde, InfoState jedes Platzes */
+    const Sim *sim = &g->sim;
+    h_cfg(&s, &sim->g.cfg);
+    uint8_t gs[] = {sim->g.rounds_total, sim->g.round_index, sim->g.dealer, (uint8_t)sim->tracked, sim->in_round};
+    sha256_update(&s, gs, sizeof gs);
+    for (int p = 0; p < MAX_PLAYERS; p++) h_u64(&s, (uint64_t)(int64_t)sim->g.points[p]);
+    h_u64(&s, sim->deal_seed);
+    h_round(&s, &sim->r);
+    for (int p = 0; p < MAX_PLAYERS; p++) h_info(&s, &sim->info[p]);
+    /* Aktionsliste und Ereignisse (die Oberfläche liest sie mit api_events_since) */
+    h_bytes(&s, g->acts, (size_t)g->act_n);
+    h_u64(&s, (uint64_t)g->ev_n);
+    h_bytes(&s, g->ev_off, sizeof *g->ev_off * (size_t)g->ev_n);
+    h_bytes(&s, g->events.s, g->events.len);
+    uint8_t d[32];
+    sha256_final(&s, d);
+    sha256_hex(d, hex);
 }

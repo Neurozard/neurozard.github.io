@@ -1,4 +1,4 @@
-/* Browser-Schnittstelle (wasm/api.c, wasm/PROTOKOLL.md P-01 … P-08, P-10). */
+/* Browser-Schnittstelle (wasm/api.c, wasm/PROTOKOLL.md P-01 … P-08, P-10, P-11). */
 #define _POSIX_C_SOURCE 200809L
 #include <stdlib.h>
 #include <time.h>
@@ -258,8 +258,294 @@ TEST(thinking_time_of_the_hard_level_is_bounded, "P-10") {
     CHECK(capped >= API_BEDENKZEIT_MAX - 5 && capped < 5000);
 }
 
+/* --- Spielstand (P-11) ------------------------------------------------------------------------------------------------------ */
+
+/* Der Spielstand aus api_export (Inhalt von "stand") als eigene Kopie. */
+static char *export_stand(void) {
+    const char *r = api_export();
+    CHECK(ok(r));
+    const char *p = strstr(r, "\"stand\":");
+    if (!p) return strdup("");
+    char *s = strdup(p + 8);
+    s[strlen(s) - 1] = 0;   /* schließende Klammer der Antwort */
+    return s;
+}
+
+static void checksum(char hex[65]) { api_zustand_pruefsumme(hex); }
+
+/* Ein Schritt der Partie: Mensch wählt zufällig unter den legalen Aktionen, sonst zieht der Bot. false nach dem Ende. */
+static bool step(Rng *human) {
+    if (g_game.over) return false;
+    if (to_move() == g_game.human) {
+        int ids[MAX_LEGAL_ACTIONS];
+        int n = legal_ids(ids);
+        CHECK(n > 0);
+        if (n == 0) return false;
+        CHECK(ok(api_apply(ids[rng_below(human, (uint64_t)n)])));
+    } else {
+        const char *r = api_bot_step(0);
+        CHECK(ok(r));
+        if (!ok(r)) return false;
+    }
+    return true;
+}
+
+static const char *const RT_LEVELS[] = {"leicht", "zufall", "mittel", "such:samples=2,threads=1", "netz:temp=0.7"};
+
+static void roundtrip_config(int g, char *cfg, size_t cap) {
+    int players = 3 + g % 4, human = (g / 4) % players;
+    int len = snprintf(cfg, cap, "{\"spieler\":%d,\"mensch\":%d,\"seed\":\"%llu\",\"stufen\":", players, human,
+                       (unsigned long long)(0x5EED0000ULL + (uint64_t)g * 7919));
+    if (g % 7 == 0) {   /* eine Stufe für alle als Text */
+        snprintf(cfg + len, cap - (size_t)len, "\"%s\"}", RT_LEVELS[(g / 7) % 3]);
+        return;
+    }
+    len += snprintf(cfg + len, cap - (size_t)len, "[");
+    for (int p = 0, k = 0; p < players; p++) {
+        if (p == human) continue;
+        /* such:samples erst ab und zu: die Suche ist im Debug-Build langsam */
+        int lv = (g + 3 * p) % 5;
+        if (lv == 3 && g % 3) lv = 0;
+        len += snprintf(cfg + len, cap - (size_t)len, "%s\"%s\"", k++ ? "," : "", RT_LEVELS[lv]);
+    }
+    snprintf(cfg + len, cap - (size_t)len, "]}");
+}
+
+TEST(export_and_import_continue_the_game_exactly, "P-11") {
+    load_test_models();
+    /* 500 Partien im vollen Umfang (make check, wasm/test.sh), 60 in make test: im Debug-Build mit ASan dauern 500 rund 2 min. */
+    int games = (int)test_n(500, 60);
+    int mid_trick = 0, special = 0, bots_to_move = 0, human_to_move = 0, at_start = 0, mismatch = 0;
+    long total_actions = 0;
+    for (int g = 0; g < games; g++) {
+        char cfg[300];
+        roundtrip_config(g, cfg, sizeof cfg);
+        /* Durchlauf ohne Unterbrechung: Länge und Endzustand */
+        CHECK(ok(api_new_game(cfg)));
+        Rng human;
+        rng_seed(&human, 4242 + (uint64_t)g);
+        int len = 0;
+        while (step(&human)) len++;
+        char end_ref[65];
+        checksum(end_ref);
+        char *events_ref = strdup(api_events_since(0));
+        total_actions += g_game.act_n;
+
+        /* Derselbe Ablauf mit Export und Import an einer zufälligen Stelle */
+        Rng pick;
+        rng_seed(&pick, 99 + (uint64_t)g);
+        int cut = (int)rng_below(&pick, (uint64_t)len + 1);
+        CHECK(ok(api_new_game(cfg)));
+        rng_seed(&human, 4242 + (uint64_t)g);
+        for (int i = 0; i < cut; i++) step(&human);
+        const RoundState *r = &g_game.sim.r;
+        mid_trick += r->phase == PHASE_PLAY && r->trick_len > 0;
+        special += r->phase == PHASE_TRUMP_CHOICE || r->phase == PHASE_WEREWOLF_CHOICE || r->phase == PHASE_JUGGLER_PASS || r->phase == PHASE_CLOUD_ADJUST;
+        bots_to_move += !g_game.over && to_move() != g_game.human;
+        human_to_move += !g_game.over && to_move() == g_game.human;
+        at_start += cut == 0;
+        char before[65], after[65];
+        checksum(before);
+        char *stand = export_stand();
+        /* Eine andere Partie dazwischen: der Import ersetzt sie vollständig. */
+        CHECK(ok(api_new_game("{\"spieler\":5,\"seed\":3,\"stufen\":\"zufall\"}")));
+        Rng other;
+        rng_seed(&other, 1);
+        for (int i = 0; i < 5; i++) step(&other);
+        const char *im = api_import(stand);
+        CHECK(ok(im));
+        checksum(after);
+        bool same = strcmp(before, after) == 0;
+        char *again = export_stand();
+        same &= strcmp(stand, again) == 0;
+        while (step(&human)) {}
+        char end[65];
+        checksum(end);
+        same &= strcmp(end, end_ref) == 0 && strcmp(api_events_since(0), events_ref) == 0;
+        if (!same && mismatch++ < 3) printf("    Abweichung: Partie %d (%s), Schnitt nach %d von %d Schritten\n", g, cfg, cut, len);
+        free(again);
+        free(stand);
+        free(events_ref);
+    }
+    CHECK(mismatch == 0);
+    printf("    %d Partien, %ld Aktionen; Schnitt mitten im Stich %d, vor Sonderentscheidung %d, Bots am Zug %d, Mensch am Zug %d, am Anfang %d\n",
+           games, total_actions, mid_trick, special, bots_to_move, human_to_move, at_start);
+    CHECK(mid_trick > 0 && special > 0 && bots_to_move > 0 && human_to_move > 0);
+}
+
+TEST(import_does_not_recompute_bot_moves, "P-11") {
+    load_test_models();
+    /* Bots mit Zeitbudget sind nicht reproduzierbar; der Import übernimmt ihre Züge aus der Liste. */
+    for (int g = 0; g < 3; g++) {
+        char cfg[160];
+        snprintf(cfg, sizeof cfg, "{\"spieler\":%d,\"seed\":%d,\"stufen\":\"such:zeit=1ms\"}", 3 + g, 500 + g);
+        CHECK(ok(api_new_game(cfg)));
+        Rng human;
+        rng_seed(&human, 7);
+        for (int i = 0; i < 40 + 30 * g; i++) step(&human);
+        char before[65], after[65];
+        checksum(before);
+        char *stand = export_stand();
+        CHECK(ok(api_import(stand)));
+        checksum(after);
+        CHECK(strcmp(before, after) == 0);
+        free(stand);
+    }
+}
+
+/* Ersetzt die erste Fundstelle von `from` in `s` durch `to` (neue Kopie). */
+static char *replace_once(const char *s, const char *from, const char *to) {
+    const char *p = strstr(s, from);
+    if (!p) return strdup(s);
+    size_t a = (size_t)(p - s), n = strlen(s) - strlen(from) + strlen(to);
+    char *out = malloc(n + 1);
+    memcpy(out, s, a);
+    strcpy(out + a, to);
+    strcat(out, p + strlen(from));
+    return out;
+}
+
+/* Hängt die Aktion `id` an die Liste des Spielstands an. */
+static char *append_action(const char *stand, int id) {
+    char tail[24];
+    snprintf(tail, sizeof tail, "%s%d]}", has(stand, "\"aktionen\":[]") ? "" : ",", id);
+    size_t n = strlen(stand);
+    char *out = malloc(n + sizeof tail);
+    memcpy(out, stand, n - 2);
+    strcpy(out + n - 2, tail);
+    return out;
+}
+
+/* Der Import muss mit `code` scheitern, und die laufende Partie bleibt genau, wie sie war. */
+static void expect_rejected(const char *stand, const char *code) {
+    char before[65], after[65];
+    checksum(before);
+    const char *r = api_import(stand);
+    bool good = error_code(r, code);
+    CHECK(good);
+    if (!good) printf("    erwartet %s, erhalten %.200s\n", code, r);
+    checksum(after);
+    CHECK(strcmp(before, after) == 0);
+}
+
+TEST(import_rejects_manipulated_saves, "P-11") {
+    CHECK(ok(api_new_game("{\"spieler\":4,\"seed\":31,\"stufen\":[\"leicht\",\"zufall\",\"leicht\"]}")));
+    char *fresh = export_stand();
+    CHECK(has(fresh, "{\"format\":1,\"preset\":\"25-jahre-hausregel\",\"config\":{\"spieler\":4,\"mensch\":0,\"stufen\":[\"leicht\",\"zufall\",\"leicht\"]},"
+                     "\"seed\":\"31\",\"aktionen\":["));
+    Rng human;
+    rng_seed(&human, 3);
+    for (int i = 0; i < 37; i++) step(&human);
+    char *stand = export_stand();
+
+    /* illegale Aktion: jede Nummer, die jetzt nicht erlaubt ist, hinten angehängt */
+    int illegal = 0;
+    for (int id = 0; id < NUM_ACTIONS; id++) {
+        Action a = action_from_index(id);
+        if (a.type != ACT_NONE && round_is_legal(&g_game.sim.r, a)) continue;
+        char *bad = append_action(stand, id);
+        expect_rejected(bad, "illegale_aktion");
+        free(bad);
+        illegal++;
+    }
+    CHECK(illegal > 100);
+    /* … und eine legale Aktion an einer fremden Stelle: die erste Aktion durch eine andere ersetzen */
+    {
+        char first[40], other[40];
+        int a0 = g_game.acts[0];
+        snprintf(first, sizeof first, "\"aktionen\":[%d,", a0);
+        snprintf(other, sizeof other, "\"aktionen\":[%d,", a0 == ACT_BID_BASE + 20 ? ACT_BID_BASE + 19 : ACT_BID_BASE + 20);
+        char *bad = replace_once(stand, first, other);
+        expect_rejected(bad, "illegale_aktion");
+        free(bad);
+    }
+    /* Aufbau, Format, Preset */
+    char *b;
+    expect_rejected(b = replace_once(stand, "\"format\":1", "\"format\":2"), "format"), free(b);
+    expect_rejected(b = replace_once(stand, "\"format\":1,", ""), "spielstand"), free(b);
+    expect_rejected(b = replace_once(stand, "25-jahre-hausregel", "klassisch"), "regeln"), free(b);
+    expect_rejected(b = replace_once(stand, "\"spieler\":4", "\"spieler\":7"), "konfiguration"), free(b);
+    expect_rejected(b = replace_once(stand, "\"zufall\"", "\"orakel\""), "stufe"), free(b);
+    expect_rejected(b = replace_once(stand, "\"seed\":\"31\"", "\"seed\":\"x\""), "spielstand"), free(b);
+    expect_rejected(b = replace_once(stand, "\"aktionen\":[", "\"aktionen\":[169,"), "spielstand"), free(b);
+    expect_rejected(b = replace_once(stand, "\"aktionen\":[", "\"aktionen\":[-1,"), "spielstand"), free(b);
+    expect_rejected(b = replace_once(stand, "\"aktionen\":[", "\"aktionen\":[\"a\","), "spielstand"), free(b);
+    expect_rejected(b = replace_once(stand, "\"aktionen\":[", "\"aktionen\":[1.5,"), "spielstand"), free(b);
+    expect_rejected("", "spielstand");
+    expect_rejected("null", "spielstand");
+    expect_rejected("[1,2]", "spielstand");
+    /* Andere Spielerzahl, gleiche Aktionen: scheitert an der Legalität oder an der Konfiguration, nie mit halbem Zustand */
+    b = replace_once(stand, "\"spieler\":4", "\"spieler\":3");
+    char before[65], after[65];
+    checksum(before);
+    CHECK(!ok(api_import(b)));
+    checksum(after);
+    CHECK(strcmp(before, after) == 0);
+    free(b);
+    /* abgeschnitten: jeder echte Anfang des Spielstands */
+    size_t n = strlen(stand);
+    int rejected = 0;
+    for (size_t cut = 0; cut < n; cut++) {
+        char *t = strndup(stand, cut);
+        const char *r = api_import(t);
+        rejected += error_code(r, "spielstand");
+        free(t);
+    }
+    CHECK(rejected == (int)n);
+    checksum(after);
+    CHECK(strcmp(before, after) == 0);
+    /* Ende der Partie: danach ist keine Aktion mehr erlaubt */
+    while (step(&human)) {}
+    char *done = export_stand();
+    CHECK(has(api_export(), "\"spielende\":true"));
+    CHECK(ok(api_import(done)) && has(api_state(), "\"spielende\":true"));
+    b = append_action(done, ACT_BID_BASE);
+    expect_rejected(b, "illegale_aktion");
+    free(b);
+    /* Die Partie läuft nach allen Ablehnungen normal: ein gültiger Stand lässt sich laden und zu Ende spielen. */
+    CHECK(ok(api_import(stand)));
+    while (step(&human)) {}
+    CHECK(g_game.over);
+    CHECK(error_code(api_export(), "keine_partie") || ok(api_export()));
+    free(done);
+    free(stand);
+    free(fresh);
+}
+
+TEST(size_of_a_save_after_a_long_game, "P-11") {
+    /* 3 Spieler, 20 Runden: die längste Partie */
+    size_t longest = 0;
+    int acts = 0;
+    for (int seed = 1; seed <= 10; seed++) {
+        char cfg[120];
+        snprintf(cfg, sizeof cfg, "{\"spieler\":3,\"seed\":%d,\"stufen\":\"leicht\"}", seed);
+        CHECK(ok(api_new_game(cfg)));
+        Rng human;
+        rng_seed(&human, (uint64_t)seed);
+        while (step(&human)) {
+            char *s = export_stand();
+            size_t n = strlen(s);
+            if (n > longest) longest = n, acts = g_game.act_n;
+            free(s);
+        }
+    }
+    printf("    größter Spielstand (3 Spieler, 20 Runden, 10 Partien): %zu Byte, %d Aktionen\n", longest, acts);
+    CHECK(longest > 1000 && longest < 8000);
+}
+
+TEST(import_of_levels_with_nets_needs_the_models, "P-11/P-05") {
+    if (loaded) return;   /* läuft vor load_test_models */
+    CHECK(ok(api_new_game("{\"spieler\":3,\"seed\":5,\"stufen\":\"leicht\"}")));
+    char *stand = export_stand();
+    char *b = replace_once(stand, "\"stufen\":[\"leicht\"", "\"stufen\":[\"mittel\"");
+    expect_rejected(b, "modell");
+    free(b);
+    free(stand);
+}
+
 int main(void) {
     RUN(levels_with_nets_need_the_models);
+    RUN(import_of_levels_with_nets_needs_the_models);
     RUN(new_game_rejects_unknown_presets_and_variants);
     RUN(new_game_checks_the_configuration);
     RUN(full_games_with_a_random_human_reveal_no_hidden_cards);
@@ -267,5 +553,9 @@ int main(void) {
     RUN(legal_lists_types_texts_and_the_blocked_bid);
     RUN(sha256_matches_the_known_value);
     RUN(thinking_time_of_the_hard_level_is_bounded);
+    RUN(import_rejects_manipulated_saves);
+    RUN(size_of_a_save_after_a_long_game);
+    RUN(import_does_not_recompute_bot_moves);
+    RUN(export_and_import_continue_the_game_exactly);
     return test_report();
 }

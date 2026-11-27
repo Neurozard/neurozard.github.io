@@ -118,6 +118,20 @@ for (;;) {
   check(Array.isArray(st.hand) && st.hand.length <= st.runde, 'eigene Hand');
   for (const key of Object.keys(st)) check(!/haende|hände|stapel|wahrheit/i.test(key), `unerwartetes Feld ${key}`);
   check(!JSON.stringify(st.teilnehmer).includes('"hand"'), 'Teilnehmer ohne Hand');
+  if (steps === 50 || steps === 51) {
+    // Spielstand (P-11): Export, Import als Objekt bzw. Text; Sicht und Ereignisse bleiben gleich, ein manipulierter Stand nicht.
+    const ex = await w.send({ typ: 'export' });
+    check(ex.ok && ex.stand.format === 1 && ex.stand.aktionen.length > 0 && ex.spieler === 6, `export: ${JSON.stringify(ex.fehler)}`);
+    const vorher = JSON.stringify([st, await w.send({ typ: 'events', n: 0 })]);
+    const falsch = await w.send({ typ: 'import', stand: { ...ex.stand, preset: 'klassisch' } });
+    check(!falsch.ok && falsch.fehler.code === 'regeln', `falsches Preset: ${JSON.stringify(falsch)}`);
+    const halb = await w.send({ typ: 'import', stand: JSON.stringify(ex.stand).slice(0, -5) });
+    check(!halb.ok && halb.fehler.code === 'spielstand', `abgeschnitten: ${JSON.stringify(halb)}`);
+    const im = await w.send({ typ: 'import', stand: steps === 50 ? ex.stand : JSON.stringify(ex.stand) });
+    check(im.ok && im.aktionen === ex.stand.aktionen.length, `import: ${JSON.stringify(im)}`);
+    const nachher = JSON.stringify([await w.send({ typ: 'state' }), await w.send({ typ: 'events', n: 0 })]);
+    check(vorher === nachher, 'Zustand und Ereignisse nach dem Import gleich');
+  }
   if (st.menschAmZug) {
     const l = await w.send({ typ: 'legal' });
     check(l.ok && l.aktionen.length > 0, 'legale Aktionen');

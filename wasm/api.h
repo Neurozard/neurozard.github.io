@@ -14,6 +14,7 @@
 #define API_PROTOKOLL 1
 #define API_BEDENKZEIT_MIN 500
 #define API_BEDENKZEIT_MAX 1500
+#define API_SPIELSTAND_FORMAT 1
 
 /* Modelle aus dem Inhalt der Modelldateien (Policy-Netz, Wertnetz); ersetzt vorher geladene und beendet dann eine laufende Partie.
  * Ohne Modelle gibt es nur Stufen ohne
@@ -38,6 +39,21 @@ const char *api_bot_step(int zeit_ms);
 
 /* Ereignisse ab Nummer `n` (0 = alle der Partie). */
 const char *api_events_since(int n);
+
+/* Spielstand der laufenden Partie: {"format", "preset", "config": {"spieler", "mensch", "stufen"}, "seed", "aktionen": [...]} unter
+ * "stand", daneben "runde", "runden", "spieler", "spielende" für die Anzeige. "aktionen" enthält jede ausgeführte Aktion (Mensch und
+ * Bots) als Index; die Modelle kommen nicht vor. */
+const char *api_export(void);
+
+/* Baut die Partie aus einem Spielstand (api_export, "stand") neu auf: Seed, Konfiguration, dann jede Aktion nach Prüfung auf
+ * Legalität. Bot-Aktionen kommen aus der Liste, es wird nichts neu berechnet. Bei einem Fehler (Codes "spielstand", "format",
+ * "regeln", "illegale_aktion", dazu die von api_new_game) bleibt die vorige Partie unverändert. Danach steht die Partie genau dort,
+ * wo sie exportiert wurde; ist ein Bot am Zug, geht es mit api_bot_step weiter. */
+const char *api_import(const char *stand_json);
+
+/* Nur für Tests (nicht exportiert): SHA-256 über den vollständigen Zustand der Partie (Simulator mit Wahrheit und allen InfoStates,
+ * Bots, Aktionen, Ereignisse) als Hex. */
+void api_zustand_pruefsumme(char hex[65]);
 
 /* SHA-256 eines Puffers als Hex (für den Browser ohne sicheren Kontext, in dem crypto.subtle fehlt). */
 const char *api_sha256(const uint8_t *data, size_t len);

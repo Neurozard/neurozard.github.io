@@ -115,6 +115,8 @@ async function startEngine(dateien) {
     apply: engine.cwrap('api_apply', s, [n]),
     bot_step: engine.cwrap('api_bot_step', s, [n]),
     events_since: engine.cwrap('api_events_since', s, [n]),
+    export: engine.cwrap('api_export', s, []),
+    import: engine.cwrap('api_import', s, [s]),
     sha256: engine.cwrap('api_sha256', s, [n, n]),
   };
 }
@@ -188,6 +190,8 @@ async function handle(msg) {
       return r;
     }
     case 'events': return call('events_since', msg.n | 0);
+    case 'export': return call('export');
+    case 'import': return call('import', typeof msg.stand === 'string' ? msg.stand : JSON.stringify(msg.stand ?? null));
     default: return { protokoll: 1, ok: false, fehler: { code: 'nachricht', text: `Unbekannte Nachricht „${msg.typ}“.` } };
   }
 }
