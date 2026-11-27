@@ -94,6 +94,10 @@ legend { margin-bottom: 4px; padding: 0; font-weight: 700; }
 .wahl input:focus-visible + span { outline: 3px solid #0a3a9e; outline-offset: 2px; }
 fieldset .hinweis { margin: 4px 0 0; }
 
+.gespeichert { margin-bottom: 12px; }
+.gespeichert h2 { margin: 0 0 4px; font-size: 18px; }
+[data-testid='neue-partie'] { width: 100%; margin-top: 8px; }
+
 .modelle { margin-bottom: 8px; font-size: 14px; }
 .modelle label { display: block; }
 progress {

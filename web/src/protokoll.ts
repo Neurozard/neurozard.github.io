@@ -85,3 +85,19 @@ export interface Rundenende {
 export interface Zug extends Antwort {
   ereignisse: Ereignis[];
 }
+
+export interface Stand {
+  format: number;
+  preset: string;
+  config: { spieler: number; mensch: number; stufen: string[] };
+  seed: string;
+  aktionen: number[];
+}
+
+export interface Export extends Antwort {
+  stand: Stand;
+  runde: number;
+  runden: number;
+  spieler: number;
+  spielende: boolean;
+}

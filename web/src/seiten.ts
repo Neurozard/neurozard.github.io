@@ -84,6 +84,7 @@ function datenschutz(): HTMLElement[] {
   return [
     p('Diese Seite verwendet kein Tracking, keine Analyse und keine Cookies und lädt nichts von fremden Servern. Das Spiel läuft vollständig in deinem Browser.'),
     p('Spielerzahl, Stufe und Tempo werden lokal in deinem Browser gespeichert (localStorage), damit sie beim nächsten Besuch eingestellt sind. Sie werden nicht übertragen. Du kannst sie über die Einstellungen deines Browsers löschen.'),
+    p('Eine angefangene Partie wird ebenfalls nur lokal in deinem Browser gespeichert, damit du sie nach dem Neuladen fortsetzen kannst, nirgends hin übertragen und nach dem Spielende gelöscht.'),
     p('Die Seite wird von GitHub Pages ausgeliefert. GitHub verarbeitet dabei technisch bedingt Daten wie deine IP-Adresse. Näheres steht in der ',
       aussen(GITHUB_DATENSCHUTZ, 'Datenschutzerklärung von GitHub'), '.'),
   ];

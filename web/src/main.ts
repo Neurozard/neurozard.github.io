@@ -3,6 +3,7 @@ import { ersetze, h } from './dom';
 import { DAUER, lade } from './einstellungen';
 import { Engine } from './engine';
 import { SEITEN, oeffneSeite } from './seiten';
+import * as spielstand from './spielstand';
 import { zeigeStart } from './start';
 import { Tisch } from './tisch';
 
@@ -17,6 +18,8 @@ const bereit = engine.sende({ typ: 'engine' }).then((r) => ({ ok: r.ok, text: r.
 void engine.ladeModelle();
 
 let verlasse: () => void = () => {};
+// Hinweis für die nächste Startseite (kaputter Spielstand)
+let hinweis: string | null = null;
 
 function zufallsSeed(): string {
   const [a, b] = crypto.getRandomValues(new Uint32Array(2));
@@ -29,7 +32,9 @@ function maleKopf(imSpiel: boolean): void {
       ? h('button', {
         type: 'button', 'data-testid': 'beenden',
         onclick: () => {
-          if (confirm('Die laufende Partie beenden?')) start();
+          if (!confirm('Die laufende Partie beenden?')) return;
+          spielstand.loesche();
+          start();
         },
       }, 'Beenden')
       : null,
@@ -39,20 +44,32 @@ function maleKopf(imSpiel: boolean): void {
 function start(): void {
   verlasse();
   maleKopf(false);
-  verlasse = zeigeStart(inhalt, engine, bereit, einstellungen, spiel);
+  const gelesen = spielstand.lies();
+  if (gelesen.art === 'kaputt') hinweis = spielstand.KAPUTT;
+  verlasse = zeigeStart(inhalt, engine, bereit, einstellungen, () => spiel(), {
+    gespeichert: gelesen.art === 'da' ? gelesen.gespeichert : null,
+    hinweis,
+    setzeFort: spiel,
+  });
+  hinweis = null;
   scrollTo(0, 0);
 }
 
-function spiel(): void {
+function spiel(gespeichert?: spielstand.Gespeichert): void {
   verlasse();
   maleKopf(true);
   const pause = schalter.get('pause');
   const tisch = new Tisch(inhalt, engine, {
-    spieler: einstellungen.spieler,
-    stufe: einstellungen.stufe,
+    spieler: gespeichert?.spieler ?? einstellungen.spieler,
+    stufe: gespeichert?.stufe ?? einstellungen.stufe,
     seed: schalter.get('seed') ?? zufallsSeed(),
     dauer: pause === null ? DAUER[einstellungen.tempo] : Number(pause),
     verlassen: start,
+    stand: gespeichert?.stand,
+    standKaputt: () => {
+      hinweis = spielstand.KAPUTT;
+      start();
+    },
   });
   verlasse = () => tisch.beende();
   scrollTo(0, 0);

@@ -3,7 +3,8 @@
 import { ersetze, h } from './dom';
 import type { Engine } from './engine';
 import { karte, kartenKnopf, kartenText, kurzregel, ruecken, trenne, trumpfFlaeche, trumpfText, trumpfZeichen } from './karten';
-import type { Aktion, Antwort, Ereignis, Karte, Legal, Rundenende, Zug, Zustand } from './protokoll';
+import type { Aktion, Antwort, Ereignis, Export, Karte, Legal, Rundenende, Stand, Zug, Zustand } from './protokoll';
+import * as spielstand from './spielstand';
 
 const TITEL: Record<string, string> = {
   trumpf: 'Trumpffarbe wählen',
@@ -20,11 +21,17 @@ interface Auswahl {
 
 export interface Optionen {
   spieler: number;
-  stufe: string;
+  stufe: spielstand.Gespeichert['stufe'];
   seed: string;
   dauer: number;
   verlassen: () => void;
+  // Fortsetzen: gespeicherter Stand statt neuer Partie; passt er nicht zur Engine, wird er verworfen und `standKaputt` gerufen.
+  stand?: Stand;
+  standKaputt?: () => void;
 }
+
+// Fehler beim Import, die am Spielstand liegen (nicht an fehlenden Modellen oder der Engine).
+const STAND_FEHLER = ['spielstand', 'format', 'regeln', 'illegale_aktion', 'konfiguration', 'stufe'];
 
 class Abbruch extends Error {}
 
@@ -59,9 +66,21 @@ export class Tisch {
   async spiele(): Promise<void> {
     ersetze(this.ziel, h('p', { class: 'tafel' }, 'Karten werden gemischt …'));
     try {
-      await this.rufe({ typ: 'newGame', config: { spieler: this.opt.spieler, stufen: this.opt.stufe, seed: this.opt.seed } });
+      if (this.opt.stand) {
+        const r = await this.engine.sende({ typ: 'import', stand: this.opt.stand });
+        if (this.beendet) return;
+        if (!r.ok && STAND_FEHLER.includes(r.fehler?.code ?? '')) {
+          spielstand.loesche();
+          this.opt.standKaputt?.();
+          return;
+        }
+        if (!r.ok) throw new Error(r.fehler?.text);
+      } else {
+        await this.rufe({ typ: 'newGame', config: { spieler: this.opt.spieler, stufen: this.opt.stufe, seed: this.opt.seed } });
+      }
+      await this.sichere();
       await this.hole();
-      this.meldung = this.rundenText(this.z.runde);
+      this.meldung = `${this.opt.stand ? 'Partie fortgesetzt. ' : ''}${this.rundenText(this.z.runde)}`;
       this.frei = Date.now() + this.opt.dauer;
       this.baue();
       await this.ablauf();
@@ -85,6 +104,14 @@ export class Tisch {
     return r;
   }
 
+  // Nach jeder Aktion: Stand für das Neuladen merken, nach dem Spielende löschen.
+  private async sichere(): Promise<void> {
+    const r = await this.engine.sende<Export>({ typ: 'export' });
+    if (this.beendet || !r.ok) return;
+    if (r.spielende) spielstand.loesche();
+    else spielstand.speichere({ stand: r.stand, runde: r.runde, runden: r.runden, spieler: r.spieler, stufe: this.opt.stufe });
+  }
+
   private async hole(): Promise<void> {
     this.z = await this.rufe<Zustand>({ typ: 'state' });
   }
@@ -102,12 +129,16 @@ export class Tisch {
         this.legal = await this.rufe<Legal>({ typ: 'legal' });
         const aktion = await this.frage(this.legal);
         this.notiz = '';
-        await this.zeige(await this.rufe<Zug>({ typ: 'apply', aktion }), true);
+        const zug = await this.rufe<Zug>({ typ: 'apply', aktion });
+        await this.sichere();
+        await this.zeige(zug, true);
       } else {
         this.male();
         // Die Suche darf so lange rechnen, wie die Anzeige ohnehin noch steht; die Engine begrenzt den Wert.
         const zeitMs = Math.max(0, Math.round(this.frei - Date.now()));
-        await this.zeige(await this.rufe<Zug>({ typ: 'botStep', zeitMs }), false);
+        const zug = await this.rufe<Zug>({ typ: 'botStep', zeitMs });
+        await this.sichere();
+        await this.zeige(zug, false);
       }
     }
   }
