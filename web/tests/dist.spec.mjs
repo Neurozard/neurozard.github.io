@@ -5,6 +5,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { erzeuge } from '../scripts/assets.mjs';
+import { zeichenDerOberflaeche, zeichenDerSchrift } from './schrift.mjs';
 
 const dist = fileURLToPath(new URL('../dist', import.meta.url));
 const hinweis = readFileSync(new URL('../../HINWEIS.md', import.meta.url), 'utf-8').replace(/^#.*$/m, '').trim();
@@ -97,4 +98,31 @@ test('ein anderes Modell ändert nur seinen Dateinamen und das Manifest', async 
 test('die Fremdlizenzen nennen die Emscripten-Version des Builds', () => {
   const version = readFileSync(new URL('../../wasm/EMSDK_VERSION', import.meta.url), 'utf-8').trim();
   expect(readFileSync(join(dist, 'THIRD-PARTY-NOTICES.txt'), 'utf-8')).toContain(`Emscripten ${version}`);
+});
+
+const SCHNITTE = ['FiraSans-Regular.woff2', 'FiraSans-Bold.woff2'];
+const fehlende = (zeichen) => SCHNITTE.flatMap((datei) => {
+  const vorhanden = zeichenDerSchrift(join(dist, 'schrift', datei));
+  return [...zeichen].filter((z) => !vorhanden.has(z.codePointAt(0)))
+    .map((z) => `${z} U+${z.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')} fehlt in ${datei}`);
+});
+
+test('jedes Zeichen der Oberfläche außer den Sonderkarten-Symbolen steht in der Schrift', () => {
+  const { text, farben } = zeichenDerOberflaeche();
+  for (const z of ['A', 'ä', '„', '→', ...farben]) expect(text.has(z), z).toBe(true);
+  expect(fehlende(text)).toEqual([]);
+});
+
+test('die Sonderkarten-Symbole unterscheiden sich untereinander und von den Farbsymbolen', () => {
+  const { sonderkarten, farben } = zeichenDerOberflaeche();
+  expect(sonderkarten).toHaveLength(7);
+  expect(farben).toHaveLength(4);
+  expect(new Set([...sonderkarten, ...farben]).size).toBe(11);
+});
+
+test('die Sonderkarten-Symbole stehen in der Schrift', () => {
+  // Offen: Die jetzigen Zeichen fehlen in Fira Sans, die Auswahl steht aus. Sobald sie vorhanden sind, meldet Playwright
+  // diesen Test als unerwartet bestanden; dann entfällt die folgende Zeile.
+  test.fail();
+  expect(fehlende(zeichenDerOberflaeche().sonderkarten)).toEqual([]);
 });
