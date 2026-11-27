@@ -74,7 +74,7 @@ static inline bool action_equal(Action a, Action b) {
 }
 
 /* Index einer Aktion, −1 bei ungültiger Aktion. Jede ID wird einzeln kodiert (auch die vier
- * Wizards/Narren); die Legalitätsliste des Regelkerns benutzt aber nur 52 bzw. 56 als Vertreter. */
+ * Zauberer/Narren); die Legalitätsliste des Regelkerns benutzt aber nur 52 bzw. 56 als Vertreter. */
 static inline int action_to_index(Action a) {
     switch (a.type) {
     case ACT_PLAY:
@@ -119,7 +119,7 @@ static inline Action action_from_index(int idx) {
     return act_bid(idx - ACT_BID_BASE);
 }
 
-/* Vertreter der Äquivalenzklasse: jeder Wizard → 52, jeder Narr → 56; `arg` bei Karten ohne
+/* Vertreter der Äquivalenzklasse: jeder Zauberer → 52, jeder Narr → 56; `arg` bei Karten ohne
  * Variante auf 0. Der Regelkern behandelt gleichwertige Exemplare gleich. */
 static inline Action action_canonical(Action a) {
     if (a.type == ACT_PLAY || a.type == ACT_PASS) {

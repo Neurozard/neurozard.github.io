@@ -283,7 +283,7 @@ static double now_ms(void) {
     return ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6;
 }
 
-/* Tatsächliches Exemplar auf der Hand für den Vertreter einer Weitergabe-Aktion (Wizard 52, Narr 56). */
+/* Tatsächliches Exemplar auf der Hand für den Vertreter einer Weitergabe-Aktion (Zauberer 52, Narr 56). */
 static Card resolve_exemplar(CardSet hand, Card c) {
     if (card_is_wizard(c)) {
         for (Card w = CARD_WIZARD_FIRST; w < CARD_WIZARD_FIRST + NUM_WIZARDS; w++)

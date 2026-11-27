@@ -206,7 +206,7 @@ TEST(sampler_deterministic_per_seed, "S-05") {
 }
 
 TEST(sampler_bid_weight_prefers_plausible_hands, "S-06") {
-    /* Spieler 2 hat 3 angesagt: Eine Welt mit starker Hand (Wizards) ist plausibler als eine mit lauter Narren. */
+    /* Spieler 2 hat 3 angesagt: Eine Welt mit starker Hand (Zauberer) ist plausibler als eine mit lauter Narren. */
     RuleConfig cfg = rule_config_default(4);
     RoundState s;
     setup_round(&s, cfg, 4, 3, 3, "b1 b2 b3 | W W W | r1 r2 r3 | g1 g2 g3", "y4");

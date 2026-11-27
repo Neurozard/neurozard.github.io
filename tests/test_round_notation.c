@@ -68,7 +68,7 @@ TEST(setup_notation_errors, "N-06") {
     CHECK_EQ_INT(round_setup_notation(&s, &cfg, 1, 0, "g1 | b1 | y1 | r1", "g1"), SETUP_ERR_TRUMP);
     CHECK_EQ_INT(round_setup_notation(&s, &cfg, 1, 0, "g1 | b1 | y1 | r1", "b0"), SETUP_ERR_NOTATION);
     CHECK_EQ_INT(round_setup_notation(&s, &cfg, 2, 0, "g1 | b1 | y1 | r1", "b7"), SETUP_ERR_HANDS);
-    CHECK_EQ_INT(round_setup_notation(&s, &cfg, 1, 0, "W | W | W | W", "W"), SETUP_ERR_TRUMP); /* fünfter Wizard */
+    CHECK_EQ_INT(round_setup_notation(&s, &cfg, 1, 0, "W | W | W | W", "W"), SETUP_ERR_TRUMP); /* fünfter Zauberer */
     CHECK_EQ_INT(round_setup_notation(&s, &cfg, 1, 0, NULL, "b7"), SETUP_ERR_NULL);
 }
 

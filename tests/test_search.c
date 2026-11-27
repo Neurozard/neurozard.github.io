@@ -68,8 +68,8 @@ TEST(search_is_deterministic_for_any_thread_count, "S-11/B-07") {
 TEST(search_wins_with_the_only_winning_card_when_a_trick_is_needed, "S-12") {
     RoundState s;
     InfoState is[MAX_PLAYERS];
-    /* Runde 2, 3 Spieler: p1 hat angesagt 2 (beide Stiche), Wizard und Blau 2; p2 und p3 haben Blau 9 und 11 gelegt. Nur der
-     * Wizard gewinnt den Stich, ohne ihn ist die Ansage nicht mehr erreichbar. */
+    /* Runde 2, 3 Spieler: p1 hat angesagt 2 (beide Stiche), Zauberer und Blau 2; p2 und p3 haben Blau 9 und 11 gelegt. Nur der
+     * Zauberer gewinnt den Stich, ohne ihn ist die Ansage nicht mehr erreichbar. */
     start(&s, is, 3, 0, 2, "W b2 | b9 g1 | b11 r3", "y7");
     steps(&s, is, "1 0 2 b9 b11");
     CHECK_EQ_INT(s.current, 0);
@@ -79,7 +79,7 @@ TEST(search_wins_with_the_only_winning_card_when_a_trick_is_needed, "S-12") {
     int w = search_find(r, act_play(C("W"), 0)), l = search_find(r, act_play(C("b2"), 0));
     CHECK(w >= 0 && l >= 0);
     if (w >= 0 && l >= 0) {
-        printf("    Wizard %+.1f ±%.1f, Blau 2 %+.1f ±%.1f\n", r->act[w].mean, r->act[w].se, r->act[l].mean, r->act[l].se);
+        printf("    Zauberer %+.1f ±%.1f, Blau 2 %+.1f ±%.1f\n", r->act[w].mean, r->act[w].se, r->act[l].mean, r->act[l].se);
         CHECK(r->act[w].mean > r->act[l].mean + 10);
     }
     free(r);
@@ -88,7 +88,7 @@ TEST(search_wins_with_the_only_winning_card_when_a_trick_is_needed, "S-12") {
 TEST(search_plays_the_fool_instead_of_the_wizard_when_the_bid_is_met, "S-13") {
     RoundState s;
     InfoState is[MAX_PLAYERS];
-    /* Runde 3: p1 hat 0 angesagt und hält Wizard, Narr, Blau 5. Blau 9 und Blau 11 liegen; der Wizard würde den Stich
+    /* Runde 3: p1 hat 0 angesagt und hält Zauberer, Narr, Blau 5. Blau 9 und Blau 11 liegen; der Zauberer würde den Stich
      * gewinnen (−10 pro Stich), der Narr und die Blau 5 verlieren ihn. */
     start(&s, is, 3, 0, 3, "W N b5 | b9 r1 r2 | b11 g1 g2", "y7");
     steps(&s, is, "1 1 0 b9 b11");
@@ -101,7 +101,7 @@ TEST(search_plays_the_fool_instead_of_the_wizard_when_the_bid_is_met, "S-13") {
     int w = search_find(r, act_play(C("W"), 0)), n = search_find(r, act_play(C("N"), 0));
     CHECK(w >= 0 && n >= 0);
     if (w >= 0 && n >= 0) {
-        printf("    Wizard %+.1f ±%.1f, Narr %+.1f ±%.1f\n", r->act[w].mean, r->act[w].se, r->act[n].mean, r->act[n].se);
+        printf("    Zauberer %+.1f ±%.1f, Narr %+.1f ±%.1f\n", r->act[w].mean, r->act[w].se, r->act[n].mean, r->act[n].se);
         CHECK(r->act[n].mean > r->act[w].mean + 5);
     }
     free(r);
@@ -362,12 +362,12 @@ TEST(ismcts_finds_the_same_plausible_moves, "S-40") {
     start(&s, is, 3, 0, 2, "W b2 | b9 g1 | b11 r3", "y7");
     steps(&s, is, "1 0 2 b9 b11");
     SearchResult *r = decide_ismcts(&p, &is[0]);
-    CHECK(is_play(r->act[r->best].action, "W"));          /* nur der Wizard gewinnt den nötigen Stich */
+    CHECK(is_play(r->act[r->best].action, "W"));          /* nur der Zauberer gewinnt den nötigen Stich */
     free(r);
     start(&s, is, 3, 0, 3, "W N b5 | b9 r1 r2 | b11 g1 g2", "y7");
     steps(&s, is, "1 1 0 b9 b11");
     r = decide_ismcts(&p, &is[0]);
-    CHECK(!is_play(r->act[r->best].action, "W"));         /* Ansage erfüllt: kein Wizard */
+    CHECK(!is_play(r->act[r->best].action, "W"));         /* Ansage erfüllt: kein Zauberer */
     free(r);
     start(&s, is, 3, 0, 2, "B b13 | b3 g1 | b4 r3", "y7");
     steps(&s, is, "0 0 0 b3 b4");

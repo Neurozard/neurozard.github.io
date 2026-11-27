@@ -16,7 +16,7 @@ Netze, `Z-` Netz-Bibliothek, `W-`/`M-` Wertnetz und Modelle, `P-` Browser-Schnit
 
 **R-01 Kartensatz.** 67 Karten:
 - 52 Zahlenkarten: 4 Farben (blau, rot, grün, gelb) × Werte 1–13,
-- 4 Wizards, 4 Narren (die Exemplare sind jeweils gleichwertig),
+- 4 Zauberer, 4 Narren (die Exemplare sind jeweils gleichwertig),
 - 7 Sonderkarten, je einmal: Drache, Fee, Bombe, Werwolf, Jongleur, Wolke, Gestaltwandler.
 
 **R-02 Karten-IDs.** Jede Karte hat eine eindeutige ID (`uint8_t`):
@@ -24,7 +24,7 @@ Netze, `Z-` Netz-Bibliothek, `W-`/`M-` Wertnetz und Modelle, `P-` Browser-Schnit
 | ID | Karte |
 | --- | --- |
 | 0–51 | Zahlenkarte: `farbe * 13 + (wert - 1)`; Farben 0 = blau, 1 = rot, 2 = grün, 3 = gelb |
-| 52–55 | Wizards |
+| 52–55 | Zauberer |
 | 56–59 | Narren |
 | 60 | Drache |
 | 61 | Fee |
@@ -36,7 +36,7 @@ Netze, `Z-` Netz-Bibliothek, `W-`/`M-` Wertnetz und Modelle, `P-` Browser-Schnit
 
 Begriffe:
 - **Zahlenkarte:** IDs 0–51.
-- **Sonderkarte:** IDs 60–66. Wizard und Narr sind *weder* Zahlen- noch Sonderkarte.
+- **Sonderkarte:** IDs 60–66. Zauberer und Narr sind *weder* Zahlen- noch Sonderkarte.
 - **Farbkarte im Stich:** eine Zahlenkarte oder ein gespielter Jongleur/Wolke (mit angesagter Farbe), siehe R-13.
 
 ## 2. Spieler, Runden, Austeilen
@@ -58,7 +58,7 @@ höchstens 60 Karten werden ausgeteilt). Es gibt daher in jeder Runde eine aufge
 | Aufgedeckt | Folge |
 | --- | --- |
 | Zahlenkarte | Ihre Farbe ist Trumpf |
-| Wizard, Drache, Werwolf, Jongleur, Wolke, Gestaltwandler | Der Geber wählt nach Ansicht seiner Karten eine Trumpffarbe (R-08) |
+| Zauberer, Drache, Werwolf, Jongleur, Wolke, Gestaltwandler | Der Geber wählt nach Ansicht seiner Karten eine Trumpffarbe (R-08) |
 | Narr, Fee, Bombe | Kein Trumpf |
 
 **R-08 Trumpfwahl des Gebers.** Bei den Sonderfällen aus R-07 wählt der Geber nach Ansicht seiner Karten eine
@@ -93,7 +93,7 @@ zählen dabei als Zahlenkarten ihrer angesagten Farbe. Liegt noch keine Farbkart
 Zahlenkarte dieser Farbe auf der Hand, muss er eine Zahlenkarte dieser Farbe spielen – oder eine Karte nach R-15.
 Nur Zahlenkarten lösen die Bedienpflicht aus; Jongleur und Wolke auf der Hand zählen nicht (O-04).
 
-**R-15 Freie Karten.** Wizard, Narr und alle Sonderkarten dürfen immer gespielt werden.
+**R-15 Freie Karten.** Zauberer, Narr und alle Sonderkarten dürfen immer gespielt werden.
 
 **R-16 Farbansage Jongleur/Wolke.** Wer Jongleur oder Wolke spielt, sagt dabei eine der vier Farben an
 (siehe A-02: jede Farbe, auch wenn er bedienen müsste).
@@ -102,17 +102,17 @@ Nur Zahlenkarten lösen die Bedienpflicht aus; Jongleur und Wolke auf der Hand z
 
 | Erste Karte | Bedienpflicht für den Rest des Stichs |
 | --- | --- |
-| Wizard, Drache, Bombe, Gestaltwandler als Wizard | Keine, alle dürfen beliebig spielen |
+| Zauberer, Drache, Bombe, Gestaltwandler als Zauberer | Keine, alle dürfen beliebig spielen |
 | Narr, Fee, Gestaltwandler als Narr | Die nächste Farbkarte bestimmt die Farbe (R-13) – außer der Stich wird vorher frei (s. u.) |
 | Jongleur, Wolke | Die angesagte Farbe muss bedient werden |
 | Zahlenkarte | Ihre Farbe muss bedient werden |
 
-**Freier Stich (O-01):** Wird nach narrenartigen Karten (Narr, Fee, Gestaltwandler als Narr) ein Wizard, der Drache,
-die Bombe oder der Gestaltwandler als Wizard gespielt, *bevor* eine Farbkarte liegt, ist der Stich ab dann frei:
+**Freier Stich (O-01):** Wird nach narrenartigen Karten (Narr, Fee, Gestaltwandler als Narr) ein Zauberer, der Drache,
+die Bombe oder der Gestaltwandler als Zauberer gespielt, *bevor* eine Farbkarte liegt, ist der Stich ab dann frei:
 Niemand muss mehr bedienen. Für die Gewinnermittlung (R-23, R-25) bestimmt die erste Farbkarte trotzdem die Farbe
 des Stichs.
 
-**R-18 Gestaltwandler.** Wer den Gestaltwandler spielt, legt beim Ausspielen fest, ob er als Wizard oder als
+**R-18 Gestaltwandler.** Wer den Gestaltwandler spielt, legt beim Ausspielen fest, ob er als Zauberer oder als
 Narr gilt.
 
 ## 6. Stichgewinn
@@ -123,7 +123,7 @@ Die Regeln R-19 bis R-24 werden **in dieser Reihenfolge** geprüft; die erste zu
 
 **R-20 Drache.** Liegt der Drache im Stich (ohne Fee), gewinnt der Drache.
 
-**R-21 Wizard.** Sonst gewinnt der erste Wizard im Stich. Der Gestaltwandler als Wizard zählt als Wizard.
+**R-21 Zauberer.** Sonst gewinnt der erste Zauberer im Stich. Der Gestaltwandler als Zauberer zählt als Zauberer.
 
 **R-22 Trumpf.** Sonst gewinnt der höchste Trumpf. Jongleur hat den Wert 7½, Wolke den Wert 9¾, jeweils in ihrer
 angesagten Farbe.
@@ -190,21 +190,21 @@ Sieger.
 **N-02 Zahlenkarten:** `b1`…`b13`, `r1`…`r13`, `g1`…`g13`, `y1`…`y13` (blau, rot, grün, gelb). Werte ohne führende
 Null; `b0`, `b14`, `b01` sind ungültig.
 
-**N-03 Wizard / Narr:** `W` / `N`. Die vier Exemplare sind gleichwertig; beim Parsen wird ein noch freies
+**N-03 Zauberer / Narr:** `W` / `N`. Die vier Exemplare sind gleichwertig; beim Parsen wird ein noch freies
 Exemplar gewählt (kanonisch das mit der kleinsten ID), beim Formatieren ergibt jedes Exemplar `W` bzw. `N`.
 
 **N-04 Sonderkarten:** `D` Drache, `F` Fee, `B` Bombe, `WW` Werwolf, `JO` Jongleur, `WO` Wolke, `GW` Gestaltwandler.
 
 **N-05 Gespielte Sonderkarten mit Zusatz:**
 - `JO:r`, `WO:g` usw.: Jongleur/Wolke, gespielt in der angegebenen Farbe (`b`, `r`, `g`, `y`).
-- `GW:W` / `GW:N`: Gestaltwandler als Wizard / als Narr.
+- `GW:W` / `GW:N`: Gestaltwandler als Zauberer / als Narr.
 - Ohne Zusatz bezeichnet `JO`, `WO`, `GW` die Karte auf der Hand.
 - Ein Zusatz ist nur bei diesen drei Karten erlaubt.
 
 **N-06 Fehler.** Ungültige Tokens (unbekannt, leer, falscher Zusatz, überzählige Zeichen) werden mit einem
 Fehlercode abgelehnt; der Parser stürzt nie ab.
 
-**N-07 Formatierung.** Der Formatierer erzeugt die kanonische Form: Zahlenkarten klein (`y10`), Wizard, Narr und
+**N-07 Formatierung.** Der Formatierer erzeugt die kanonische Form: Zahlenkarten klein (`y10`), Zauberer, Narr und
 Sonderkarten groß (`W`, `N`, `D`, `WW`, `JO`), Farbe im Zusatz klein (`JO:r`, `WO:g`), Seite des Gestaltwandlers
 groß (`GW:W`, `GW:N`).
 
@@ -217,7 +217,7 @@ sind durch die feste Regel in R-27 ersetzt und kein Schalter mehr.
 
 | ID | Annahme | Betrifft |
 | --- | --- | --- |
-| A-01 | Wird Wizard, Drache, Werwolf, Jongleur, Wolke oder Gestaltwandler aufgedeckt, darf der Geber nur eine Farbe wählen, nicht „kein Trumpf“. | R-08 |
+| A-01 | Wird Zauberer, Drache, Werwolf, Jongleur, Wolke oder Gestaltwandler aufgedeckt, darf der Geber nur eine Farbe wählen, nicht „kein Trumpf“. | R-08 |
 | A-02 | Wer Jongleur oder Wolke spielt, darf jede Farbe ansagen, auch wenn er bedienen müsste. | R-16 |
 | A-03 | ~~Bei Ansage 0 ist nach einer Wolke nur +1 möglich.~~ Jetzt feste Regel (R-27). | R-27 |
 | A-04 | Die Hausregel zur Ansagesumme (R-11) gilt nach einer Wolke-Änderung nicht mehr. | R-27 |
@@ -229,7 +229,7 @@ sind durch die feste Regel in R-27 ersetzt und kein Schalter mehr.
 
 | ID | Frage | Entscheidung | Umgesetzt in |
 | --- | --- | --- | --- |
-| O-01 | Narr/Fee/GW-als-Narr eröffnet, danach Wizard, Drache, Bombe oder GW-als-Wizard vor jeder Farbkarte: Bedienpflicht oder frei? | Der Stich wird frei. | R-17 |
+| O-01 | Narr/Fee/GW-als-Narr eröffnet, danach Zauberer, Drache, Bombe oder GW-als-Zauberer vor jeder Farbkarte: Bedienpflicht oder frei? | Der Stich wird frei. | R-17 |
 | O-02 | Wolke: Wessen Ansage ändert sich? | Die des Gewinners des Stichs, in dem die Wolke liegt. | R-27 |
 | O-03 | Aufgedeckte Sonderkarte und Werwolf auf einer Hand: Reihenfolge? | Werwolf zuerst; die Geberwahl entfällt. | R-09 |
 | O-04 | Zählen Jongleur/Wolke auf der Hand für die Bedienpflicht? | Nein, nur Zahlenkarten. | R-14 |

@@ -58,7 +58,7 @@ const char *phase_name(int phase) {
     return "?";
 }
 
-/* Wizard-artig für die Bedienpflicht (R-17): Wizard, Drache, Bombe, Gestaltwandler als Wizard. */
+/* Zauberer-artig für die Bedienpflicht (R-17): Zauberer, Drache, Bombe, Gestaltwandler als Zauberer. */
 static inline bool is_wizardlike(Card c, uint8_t var) {
     return card_is_wizard(c) || c == CARD_DRAGON || c == CARD_BOMB ||
            (c == CARD_SHAPESHIFTER && var == GW_AS_WIZARD);
@@ -80,7 +80,7 @@ static inline int rank_of(Card c) {
     return card_value(c) * 4;
 }
 
-/* Tatsächliches Exemplar auf der Hand für einen Vertreter (52 → kleinster Wizard, 56 → kleinster Narr). */
+/* Tatsächliches Exemplar auf der Hand für einen Vertreter (52 → kleinster Zauberer, 56 → kleinster Narr). */
 static inline Card resolve_copy(CardSet hand, Card c) {
     if (card_is_wizard(c)) return cs_first(hand & MASK_WIZARDS);
     if (card_is_jester(c)) return cs_first(hand & MASK_JESTERS);
@@ -154,7 +154,7 @@ SetupStatus round_setup(RoundState *s, const RuleConfig *cfg, int round, int dea
         s->trump = SUIT_NONE;
         start_bidding(s);
         break;
-    default: /* Wizard, Drache, Werwolf, Jongleur, Wolke, Gestaltwandler: Geber wählt (R-08) */
+    default: /* Zauberer, Drache, Werwolf, Jongleur, Wolke, Gestaltwandler: Geber wählt (R-08) */
         s->phase = PHASE_TRUMP_CHOICE;
         s->current = (uint8_t)dealer;
         break;
@@ -409,7 +409,7 @@ void round_track_play(int8_t *trick_suit, bool *trick_free, const RuleConfig *cf
     if (su != SUIT_NONE) {
         if (*trick_suit == SUIT_NONE) *trick_suit = (int8_t)su;                   /* R-13 */
     } else if (*trick_suit == SUIT_NONE && is_wizardlike(c, var)) {
-        /* R-17/O-01: Wizard-artige Karte vor jeder Farbkarte macht den Stich frei.
+        /* R-17/O-01: Zauberer-artige Karte vor jeder Farbkarte macht den Stich frei.
          * A-05 (Gegenvariante): Bombe als Eröffnung bindet die Farbe wie ein Narr. */
         if (!(c == CARD_BOMB && idx == 0 && cfg->bomb_lead_binds_suit)) *trick_free = true;
     }

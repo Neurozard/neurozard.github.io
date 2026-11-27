@@ -62,11 +62,11 @@ TEST(win_highest_of_led_suit, "R-23") {
 
 TEST(win_first_wizard, "R-21") {
     trick(4, "W | W | y13 | W", "g1", "W y13 W W", 1, false);
-    trick(4, "g2 | y5 | W | y9", "g1", "y5 W y9 g2", 2, false); /* Wizard schlägt Trumpf */
+    trick(4, "g2 | y5 | W | y9", "g1", "y5 W y9 g2", 2, false); /* Zauberer schlägt Trumpf */
 }
 
 TEST(win_shapeshifter_as_wizard, "R-21/R-18") {
-    trick(4, "g7 | y5 | W | GW", "g1", "y5 W GW:W g7", 2, false);   /* Wizard davor gewinnt */
+    trick(4, "g7 | y5 | W | GW", "g1", "y5 W GW:W g7", 2, false);   /* Zauberer davor gewinnt */
     trick(4, "g8 | y5 | GW | y13", "g1", "y5 GW:W y13 g8", 2, false);
     trick(4, "g8 | GW | y13 | y5", "g1", "GW:W y13 y5 g8", 1, false);
 }
@@ -87,7 +87,7 @@ TEST(win_fairy_dragon_wizard_together, "R-19/R-20/R-21") {
 TEST(win_fairy_without_dragon_is_jester, "R-24") {
     trick(4, "y2 | y5 | F | y3", "g1", "y5 F y3 y2", 1, false);   /* Fee ist kein Gewinner */
     trick(4, "y2 | F | y3 | y9", "g1", "F y3 y9 y2", 3, false);   /* Fee eröffnet wie ein Narr */
-    trick(4, "y2 | F | W | y9", "g1", "F W y9 y2", 2, false);     /* Wizard schlägt Fee */
+    trick(4, "y2 | F | W | y9", "g1", "F W y9 y2", 2, false);     /* Zauberer schlägt Fee */
 }
 
 TEST(win_only_jester_like_first_wins, "R-24") {
@@ -104,7 +104,7 @@ TEST(bomb_removes_trick, "R-25") {
 TEST(bomb_with_dragon_fairy_wizard, "R-25/R-19/R-20/R-21") {
     trick(4, "y1 | W | B | D", "g1", "W B D y1", 3, true);   /* Drache */
     trick(4, "y1 | D | B | F", "g1", "D B F y1", 3, true);   /* Fee */
-    trick(4, "W | y5 | B | W", "g1", "y5 B W W", 3, true);   /* erster Wizard */
+    trick(4, "W | y5 | B | W", "g1", "y5 B W W", 3, true);   /* erster Zauberer */
 }
 
 TEST(bomb_lead_and_winner_without_bomb, "R-25/A-05") {

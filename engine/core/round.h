@@ -133,9 +133,9 @@ typedef struct {
 } RoundEvent;
 
 /* Legale Aktionen des aktuellen Spielers (Anzahl, höchstens MAX_LEGAL_ACTIONS), nach Index sortiert.
- * Gleichwertige Exemplare von Wizard/Narr erscheinen nur als Vertreter 52 bzw. 56. */
+ * Gleichwertige Exemplare von Zauberer/Narr erscheinen nur als Vertreter 52 bzw. 56. */
 int round_legal_actions(const RoundState *s, Action *out);
-/* Ist die Aktion jetzt erlaubt? Akzeptiert jedes Exemplar eines Wizards/Narren, das auf der Hand ist. */
+/* Ist die Aktion jetzt erlaubt? Akzeptiert jedes Exemplar eines Zauberer/Narren, das auf der Hand ist. */
 bool round_is_legal(const RoundState *s, Action a);
 /* Führt eine legale Aktion aus (im Debug-Build per assert geprüft). `ev` darf NULL sein. */
 void round_apply_ev(RoundState *s, Action a, RoundEvent *ev);

@@ -38,7 +38,7 @@ enum {
     CARD_UNKNOWN = 0xFE, /* Karte existiert, ist dem Betrachter aber verdeckt (Ereignisse in Spielersicht) */
 };
 
-/* Art einer Karte; Exemplare von Wizard/Narr sind gleichwertig. */
+/* Art einer Karte; Exemplare von Zauberer/Narr sind gleichwertig. */
 typedef enum {
     KIND_NUMBER,
     KIND_WIZARD,
@@ -61,7 +61,7 @@ static inline bool card_is_wizard(Card c) {
 static inline bool card_is_jester(Card c) {
     return c >= CARD_JESTER_FIRST && c < CARD_JESTER_FIRST + NUM_JESTERS;
 }
-/* Sonderkarte = Drache … Gestaltwandler (60–66); Wizard/Narr sind keine. */
+/* Sonderkarte = Drache … Gestaltwandler (60–66); Zauberer/Narr sind keine. */
 static inline bool card_is_special(Card c) { return c >= CARD_DRAGON && c < NUM_CARDS; }
 
 /* Zahlenkarte aus Farbe (0–3) und Wert (1–13); CARD_NONE bei ungültiger Eingabe. */

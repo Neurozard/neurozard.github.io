@@ -94,7 +94,7 @@ static double pvoid(Hc *c, int j, int s) {
 
 /* Stärkere Karten, die dem Spieler noch gefährlich werden können. */
 typedef struct {
-    CardSet plain;  /* immer spielbar: Wizard, Drache, Gestaltwandler, Jongleur/Wolke, höhere Karte der Stichfarbe */
+    CardSet plain;  /* immer spielbar: Zauberer, Drache, Gestaltwandler, Jongleur/Wolke, höhere Karte der Stichfarbe */
     CardSet trump;  /* sticht nur, wenn der Spieler die Stichfarbe nicht bedienen kann */
     bool bomb;
     int s_top;      /* Stichfarbe für die Fehlfarben-Chance, −1 = keine Einschränkung */

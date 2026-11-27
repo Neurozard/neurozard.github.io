@@ -116,7 +116,7 @@ static bool is_play(Action a, const char *tok) {
 TEST(heuristic_bids_follow_hand_strength, "B-04") {
     RoundState s;
     InfoState is[MAX_PLAYERS];
-    /* Runde 3, Geber p4: p1 sagt zuerst an. Wizard, Wizard, Drache sind (fast) sichere Stiche. */
+    /* Runde 3, Geber p4: p1 sagt zuerst an. Zauberer, Zauberer, Drache sind (fast) sichere Stiche. */
     start(&s, is, 4, 3, 3, "W W D | b1 b2 b3 | r1 r2 r3 | g1 g2 g3", "y5");
     Action a = heuristic_choose(NULL, &is[0]);
     CHECK_EQ_INT(a.type, ACT_BID);
@@ -148,7 +148,7 @@ TEST(heuristic_bids_follow_hand_strength, "B-04") {
 TEST(heuristic_bid_respects_house_rule, "B-04/R-11") {
     RoundState s;
     InfoState is[MAX_PLAYERS];
-    /* Runde 2, 3 Spieler, Geber p1 (zuletzt): p2 und p3 sagen 0. Mit Wizard und Drache wären 2 Stiche richtig, die Summe
+    /* Runde 2, 3 Spieler, Geber p1 (zuletzt): p2 und p3 sagen 0. Mit Zauberer und Drache wären 2 Stiche richtig, die Summe
      * darf aber nicht 2 sein → die nächstbeste erlaubte Ansage. */
     start(&s, is, 3, 0, 2, "W D | b1 b2 | g1 g2", "y5");
     steps(&s, is, "0 0");
@@ -213,7 +213,7 @@ TEST(heuristic_uses_fool_and_bomb_to_avoid_unwanted_tricks, "B-04") {
 TEST(heuristic_picks_strongest_suit_as_trump, "B-04") {
     RoundState s;
     InfoState is[MAX_PLAYERS];
-    /* Runde 5, Geber p1 deckt einen Wizard auf und wählt: Grün ist seine stärkste Farbe. */
+    /* Runde 5, Geber p1 deckt einen Zauberer auf und wählt: Grün ist seine stärkste Farbe. */
     start(&s, is, 4, 0, 5, "g13 g12 g11 r2 b1 | b2 b3 b4 b5 b6 | r3 r4 r5 r6 r7 | y1 y2 y3 y4 y5", "W");
     CHECK_EQ_INT(s.phase, PHASE_TRUMP_CHOICE);
     Action a = heuristic_choose(NULL, &is[0]);

@@ -19,7 +19,7 @@ TEST(follow_suit_required, "R-14") {
 }
 
 TEST(follow_suit_free_cards_allowed, "R-15") {
-    /* Wizard, Narr und alle Sonderkarten dürfen trotz Bedienpflicht gespielt werden. */
+    /* Zauberer, Narr und alle Sonderkarten dürfen trotz Bedienpflicht gespielt werden. */
     static const Variant v[] = {{"W", "W"},     {"N", "N"},     {"D", "D"},       {"F", "F"},
                                 {"B", "B"},     {"JO:y", "JO"}, {"WO:y", "WO"},   {"GW:W", "GW"},
                                 {"GW:N", "GW"}};
@@ -121,7 +121,7 @@ TEST(wizard_after_jester_before_color_frees_trick, "R-17/O-01") {
 }
 
 TEST(wizard_after_color_keeps_obligation, "R-17/O-01") {
-    /* Liegt schon eine Farbkarte, ändert ein späterer Wizard nichts. */
+    /* Liegt schon eine Farbkarte, ändert ein späterer Zauberer nichts. */
     RoundState s;
     setup_play(&s, cfg_std(), 4, 0, 3, "y1 g2 g3 | N b1 b2 | y3 r1 r2 | W y8 r5", "g7");
     act(&s, "N");

@@ -87,7 +87,7 @@ TEST(free_cards_prove_nothing, "I-02/R-15") {
 TEST(no_void_when_trick_free, "I-02/R-17") {
     RoundState s;
     InfoState is[4];
-    /* Wizard eröffnet: Stich frei, niemand muss bedienen → P3 spielt b4 ohne Folgerung. */
+    /* Zauberer eröffnet: Stich frei, niemand muss bedienen → P3 spielt b4 ohne Folgerung. */
     start(&s, is, 4, 0, 3, "g1 g2 g3 | W b4 b9 | r2 b6 y1 | y2 y3 y4", "b7");
     steps(&s, is, "0 1 0 0 W b6");
     CHECK_EQ_INT(is[0].void_suits[2], 0);

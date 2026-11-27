@@ -82,7 +82,7 @@ TEST(invalid_tokens_rejected, "N-06") {
         {"y", NOTE_ERR_BAD_VALUE},
         {"WWW", NOTE_ERR_UNKNOWN},
         {"JOO", NOTE_ERR_UNKNOWN},
-        {"Wizard", NOTE_ERR_UNKNOWN},
+        {"Zauberer", NOTE_ERR_UNKNOWN},
         {" b1", NOTE_ERR_UNKNOWN},
         {"b1 ", NOTE_ERR_BAD_VALUE},
         {":r", NOTE_ERR_UNKNOWN},

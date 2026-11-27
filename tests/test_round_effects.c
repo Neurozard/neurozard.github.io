@@ -214,7 +214,7 @@ TEST(werewolf_choose_no_trump, "R-09") {
 }
 
 TEST(werewolf_replaces_dealer_choice, "R-09/O-03") {
-    /* Aufgedeckter Wizard würde die Geberwahl auslösen; der Werwolf-Besitzer (hier der Geber) wählt stattdessen. */
+    /* Aufgedeckter Zauberer würde die Geberwahl auslösen; der Werwolf-Besitzer (hier der Geber) wählt stattdessen. */
     RoundState s;
     setup_round(&s, cfg_std(), 4, 0, 2, "WW g1 | b1 b2 | y3 y4 | r1 r2", "W");
     CHECK_EQ_INT(s.phase, PHASE_WEREWOLF_CHOICE);
@@ -223,7 +223,7 @@ TEST(werewolf_replaces_dealer_choice, "R-09/O-03") {
     act(&s, "g");
     CHECK_EQ_INT(s.phase, PHASE_BIDDING);
     CHECK_EQ_INT(s.trump, SUIT_GREEN);
-    /* Der getauschte Wizard ist spielbar. */
+    /* Der getauschte Zauberer ist spielbar. */
     acts(&s, "0 0 0 1");
     acts(&s, "b1 y3 r1");
     CHECK_LEGAL(&s, "W");
