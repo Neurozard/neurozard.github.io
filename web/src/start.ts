@@ -5,7 +5,7 @@ import type { Engine } from './engine';
 const STUFEN_TEXT: Record<Einstellungen['stufe'], string> = {
   leicht: 'Die Bots spielen nach festen Faustregeln.',
   mittel: 'Die Bots entscheiden mit einem neuronalen Netz.',
-  schwer: 'Netz und Vorausberechnung; jeder Bot-Zug dauert etwa eine halbe Sekunde.',
+  schwer: 'Netz und Vorausberechnung; je langsamer das Tempo, desto länger denken die Bots (0,5 bis 1,5 Sekunden).',
 };
 
 const MB = (bytes: number) => (bytes / 1e6).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });

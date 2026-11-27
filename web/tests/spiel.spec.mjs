@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, klickeDurch, pruefeMasse, starte, test } from './hilfen.mjs';
+import { expect, klickeDurch, pruefeMasse, pruefeSchrift, starte, test } from './hilfen.mjs';
 
 const hinweis = readFileSync(new URL('../../HINWEIS.md', import.meta.url), 'utf-8').replace(/^#.*$/m, '').trim();
 
@@ -23,7 +23,7 @@ test('eine komplette Partie gegen drei Bots „leicht“', async ({ page, protok
   await expect(page.getByTestId('spielende')).toContainText('Sieg');
   await page.getByTestId('neu').click();
   await expect(page.getByTestId('starten')).toBeVisible();
-  expect(protokoll.anfragen.some((u) => u.endsWith('/wasm/simd/engine.wasm'))).toBe(true);
+  expect(protokoll.anfragen.some((u) => /\/wasm\/simd\/engine-[0-9a-f]{10}\.wasm$/.test(u))).toBe(true);
 });
 
 test('eine Runde gegen „schwer“', async ({ page, protokoll }) => {
@@ -31,13 +31,13 @@ test('eine Runde gegen „schwer“', async ({ page, protokoll }) => {
   const bilanz = await klickeDurch(page, { runden: 3 });
   expect(bilanz.runden).toBe(3);
   // belegt zugleich, dass der Mitschnitt die Anfragen des Workers sieht
-  expect(protokoll.anfragen.some((u) => u.endsWith('/models/wert006.wznn'))).toBe(true);
+  expect(protokoll.anfragen.some((u) => /\/models\/wert006-[0-9a-f]{10}\.wznn$/.test(u))).toBe(true);
 });
 
 test('ohne SIMD', async ({ page, protokoll }) => {
   await starte(page, { adresse: '/?seed=3&pause=0&simd=0', stufe: 'mittel' });
   expect((await klickeDurch(page, { runden: 4 })).runden).toBe(4);
-  expect(protokoll.anfragen.some((u) => u.endsWith('/wasm/engine.wasm'))).toBe(true);
+  expect(protokoll.anfragen.some((u) => /\/wasm\/engine-[0-9a-f]{10}\.wasm$/.test(u))).toBe(true);
   expect(protokoll.anfragen.some((u) => u.includes('/simd/'))).toBe(false);
 });
 
@@ -70,11 +70,83 @@ test('Anzeige im Tempo, „Weiter“ kürzt ab, Seiten halten an, Beenden führt
   await expect(page.getByTestId('meldung')).toContainText('Runde 1 von 15');
 });
 
+test('zu sechst passt jeder Text auf seine Karte', async ({ page }) => {
+  await starte(page, { spieler: 6 });
+  await klickeDurch(page, { beiSchritt: () => pruefeSchrift(page) });
+});
+
+test('die Kurzregel steht nur in der Beschreibung der gewählten Karte', async ({ page }) => {
+  const sonderkarten = ['Drache', 'Fee', 'Bombe', 'Werwolf', 'Jongleur', 'Wolke', 'Gestaltwandler'];
+  const gefunden = new Error('gefunden');
+  await starte(page);
+  await expect(klickeDurch(page, {
+    beiSchritt: async (art) => {
+      if (art !== 'spielen') return;
+      for (const name of sonderkarten) {
+        const knopf = page.locator(`.hand button.karte[data-karte="${name}"]:enabled`);
+        if (!(await knopf.count())) continue;
+        await expect(knopf.locator('.titel')).toHaveText(new RegExp(name.split('').join('\u00ad?')));
+        const aufKarte = (await knopf.textContent()).replaceAll('\u00ad', '').replace('\ufe0e', '');
+        expect(aufKarte).toMatch(new RegExp(`^.${name}$`));
+        await knopf.click();
+        const beschreibung = page.getByTestId('beschreibung');
+        await expect(beschreibung.locator('strong')).toHaveText(name);
+        await expect(beschreibung.locator('p')).not.toBeEmpty();
+        await pruefeSchrift(page);
+        throw gefunden;
+      }
+    },
+  })).rejects.toBe(gefunden);
+});
+
+for (const [tempo, dauer] of [['langsam', 1500], ['normal', 850], ['schnell', 350]]) {
+  test(`die Bedenkzeit hängt am Tempo: ${tempo}`, async ({ page }) => {
+    await page.addInitScript(() => {
+      window.zuege = [];
+      const Echt = Worker;
+      window.Worker = class extends Echt {
+        offen = new Map();
+        constructor(...a) {
+          super(...a);
+          this.addEventListener('message', ({ data }) => {
+            if (!this.offen.has(data.id) || !data.antwort) return;
+            window.zuege.push({ zeitMs: this.offen.get(data.id), dauerMs: data.antwort.dauerMs });
+            this.offen.delete(data.id);
+          });
+        }
+        postMessage(m) {
+          if (m.typ === 'botStep') this.offen.set(m.id, m.zeitMs);
+          super.postMessage(m);
+        }
+      };
+    });
+    await page.goto('/?seed=1');
+    await page.locator('input[name=stufe][value="schwer"]').check({ force: true });
+    await page.locator(`input[name=tempo][value="${tempo}"]`).check({ force: true });
+    await page.getByTestId('starten').click();
+    await klickeDurch(page, { runden: 2 });
+    const zuege = await page.evaluate(() => window.zuege);
+    // Nach einem gewöhnlichen Ereignis bleibt fast die ganze Anzeigedauer des Tempos.
+    expect(zuege.filter((z) => z.zeitMs > dauer * 0.85 && z.zeitMs <= dauer).length).toBeGreaterThan(0);
+    // Kein Bot-Zug rechnet länger als die Bedenkzeit, begrenzt auf 500 bis 1500 ms. Dass die Engine sie auch ausschöpft,
+    // prüft tests/test_api.c (P-10): In den ersten Runden endet die Suche vorher.
+    expect(zuege.filter((z) => z.dauerMs > 100).length).toBeGreaterThan(2);
+    for (const { zeitMs, dauerMs } of zuege) {
+      expect(dauerMs, `zeitMs ${zeitMs}`).toBeLessThan(Math.min(1500, Math.max(500, zeitMs)) + 400);
+    }
+  });
+}
+
 test('Regeln, Info und Datenschutz', async ({ page }) => {
   await page.goto('/');
   await pruefeMasse(page);
   await page.getByTestId('seite-info').click();
   await expect(page.getByTestId('hinweistext')).toHaveText(hinweis);
+  const lizenz = page.getByRole('link', { name: 'Apache-2.0' });
+  await expect(lizenz).toHaveAttribute('href', '/LICENSE.txt');
+  expect(await (await page.request.get('/LICENSE.txt')).text()).toContain('Apache License');
+  await expect(page.getByRole('link', { name: 'Quellcode auf GitHub' }))
+    .toHaveAttribute('href', 'https://github.com/neurozard/neurozard.github.io');
   await page.getByTestId('schliessen').click();
   await page.getByTestId('seite-regeln').click();
   await expect(page.getByTestId('seite')).toContainText('Hausregel');
@@ -117,7 +189,7 @@ test('„leicht“ ist spielbar, während die Modelle noch laden', async ({ cont
   await page.locator('input[name=stufe][value="leicht"]').check({ force: true });
   await page.getByTestId('starten').click();
   await klickeDurch(page, { runden: 1 });
-  const geladen = page.waitForResponse('**/models/wert006.wznn');
+  const geladen = page.waitForResponse('**/models/wert006-*.wznn');
   freigeben();
   await (await geladen).finished();
   // Die laufende Partie übersteht das Eintreffen der Modelle.
@@ -125,8 +197,8 @@ test('„leicht“ ist spielbar, während die Modelle noch laden', async ({ cont
 });
 
 for (const [fall, muster, antwort] of [
-  ['Ladefehler', '**/models/gen007.wznn', { status: 404, body: '' }],
-  ['falsche Prüfsumme', '**/models/gen007.wznn', { status: 200, body: 'beschädigt' }],
+  ['Ladefehler', '**/models/gen007-*.wznn', { status: 404, body: '' }],
+  ['falsche Prüfsumme', '**/models/gen007-*.wznn', { status: 200, body: 'beschädigt' }],
 ]) {
   test(`${fall}: klare Meldung, „leicht“ bleibt spielbar, neuer Versuch gelingt`, async ({ context, page, protokoll }) => {
     protokoll.erwarteFehler = fall === 'Ladefehler';

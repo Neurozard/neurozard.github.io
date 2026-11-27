@@ -1,6 +1,6 @@
 import { expect, test as basis } from '@playwright/test';
 
-// Jeder Test schneidet Anfragen und Konsole mit und verlangt am Ende: nur der eigene Ursprung, keine Fehler.
+// Jeder Test schneidet Anfragen und Konsole mit und verlangt am Ende: nur der eigene Ursprung, kein Favicon-Abruf, keine Fehler.
 export const test = basis.extend({
   protokoll: [async ({ context, baseURL }, use) => {
     const p = { anfragen: [], fehler: [], erwarteFehler: false };
@@ -12,6 +12,7 @@ export const test = basis.extend({
     await use(p);
     const ursprung = new URL(baseURL).origin;
     expect(p.anfragen.filter((u) => new URL(u).origin !== ursprung), 'Anfragen an fremde Ursprünge').toEqual([]);
+    expect(p.anfragen.filter((u) => new URL(u).pathname === '/favicon.ico'), 'Abruf von favicon.ico').toEqual([]);
     if (!p.erwarteFehler) expect(p.fehler, 'Konsolenfehler').toEqual([]);
   }, { auto: true }],
 });
@@ -30,6 +31,35 @@ export async function pruefeMasse(page) {
     return { klein, ueberbreit: document.documentElement.scrollWidth - document.documentElement.clientWidth };
   });
   expect(befund).toEqual({ klein: [], ueberbreit: 0 });
+  await pruefeSchrift(page);
+}
+
+// Kein sichtbarer Text unter 12 px, und kein Text ragt aus seiner Karte.
+export async function pruefeSchrift(page) {
+  const befund = await page.evaluate(() => {
+    const klein = [];
+    const ragt = [];
+    const texte = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let knoten = texte.nextNode(); knoten; knoten = texte.nextNode()) {
+      const el = knoten.parentElement;
+      const text = knoten.textContent.trim();
+      if (!text || el.closest('noscript, script') || !el.checkVisibility()) continue;
+      const groesse = parseFloat(getComputedStyle(el).fontSize);
+      if (groesse < 12) klein.push(`${text}: ${groesse} px`);
+      const karte = el.closest('.karte');
+      if (!karte) continue;
+      const rand = karte.getBoundingClientRect();
+      const bereich = document.createRange();
+      bereich.selectNodeContents(knoten);
+      for (const r of bereich.getClientRects()) {
+        if (r.left < rand.left - 0.5 || r.right > rand.right + 0.5 || r.top < rand.top - 2 || r.bottom > rand.bottom + 2) {
+          ragt.push(`${text} in ${karte.getAttribute('aria-label')} (${Math.round(rand.width)}×${Math.round(rand.height)})`);
+        }
+      }
+    }
+    return { klein, ragt };
+  });
+  expect(befund).toEqual({ klein: [], ragt: [] });
 }
 
 export async function starte(page, { adresse = '/?seed=1&pause=0', spieler = 4, stufe = 'leicht' } = {}) {

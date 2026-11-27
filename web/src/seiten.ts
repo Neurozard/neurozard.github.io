@@ -1,7 +1,7 @@
 import hinweisDatei from '../../HINWEIS.md?raw';
 import { h } from './dom';
 
-const QUELLCODE = 'https://github.com/DDxMI7/neurozard';
+const QUELLCODE = 'https://github.com/neurozard/neurozard.github.io';
 const GITHUB_DATENSCHUTZ = 'https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement';
 
 const HINWEIS = hinweisDatei.replace(/^#.*$/m, '').trim();
@@ -70,7 +70,8 @@ function info(): HTMLElement[] {
     h('p', { 'data-testid': 'hinweistext' }, HINWEIS),
     h('h3', {}, 'Wer dahintersteht'),
     p('Thomas Strauss, Kontakt über GitHub: DDxMI7'),
-    p(aussen(QUELLCODE, 'Quellcode auf GitHub'), ' (Lizenz MIT)'),
+    p(aussen(QUELLCODE, 'Quellcode auf GitHub')),
+    p('Lizenz: ', h('a', { href: '/LICENSE.txt', target: '_blank' }, 'Apache-2.0')),
     p('Code mit Unterstützung von Claude Code geschrieben; Regeln, Design, Training und Auswertung von Thomas Strauss.'),
     p('Auswertung der Bots: folgt'),
     h('h3', {}, 'Schrift'),

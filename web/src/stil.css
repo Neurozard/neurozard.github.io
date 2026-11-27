@@ -123,8 +123,9 @@ tr.dran { background: var(--marke); }
 .lage { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .klein { font-size: 13px; color: var(--leise); }
 .stapel { display: flex; gap: 6px; }
-.stapel .karte { width: 44px; height: 64px; font-size: 9px; }
-.stapel .karte .regel, .stapel .karte .fuss { display: none; }
+.stapel .karte { width: 44px; height: 64px; }
+/* Den Namen der aufgedeckten Karte nennt die Zeile daneben. */
+.stapel .karte .fuss, .stapel .karte .titel { display: none; }
 .stapel .karte .ecke b { font-size: 17px; }
 .stapel .karte.gross b { font-size: 24px; }
 .spieler table { margin: 0; font-size: 15px; }
@@ -132,9 +133,9 @@ tr.dran { background: var(--marke); }
 .pfeil { display: inline-block; width: 1.2em; font-weight: 700; }
 .marke { margin-left: 6px; padding: 0 4px; border: 1px solid var(--leise); border-radius: 4px; font-size: 12px; font-weight: 400; }
 
-.stich { display: flex; justify-content: center; align-items: center; gap: 4px; min-height: 108px; }
+.stich { display: flex; justify-content: center; align-items: center; gap: 4px; min-height: 124px; }
 .stich figure { flex: 0 1 64px; min-width: 0; margin: 0; text-align: center; }
-.stich .karte { width: 100%; height: 84px; }
+.stich .karte { width: 100%; height: 100px; }
 .stich figcaption { margin-top: 2px; color: #fff; font-size: 13px; white-space: nowrap; }
 .stich .gewinnt .karte { outline: 4px solid var(--marke); outline-offset: 1px; }
 .stich .gewinnt figcaption { border-radius: 4px; background: var(--marke); color: var(--tinte); font-weight: 700; }
@@ -154,7 +155,7 @@ tr.dran { background: var(--marke); }
 .optionen { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
 .optionen button { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; overflow-wrap: anywhere; }
 .optionen button.mit-karte { flex-direction: column; gap: 4px; padding: 8px 4px; }
-.optionen .karte { flex: none; width: 64px; height: 92px; }
+.optionen .karte { flex: none; width: 64px; height: 104px; }
 .optionen .gewaehlt { background: var(--marke); }
 .optionen.karten { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
 .optionen.karten button { padding: 3px; }
@@ -179,7 +180,7 @@ tr.dran { background: var(--marke); }
   padding: 3px 2px;
   border: 1px solid var(--tinte);
   border-radius: 7px;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.15;
   text-align: center;
   hyphens: manual;
@@ -193,10 +194,11 @@ button.karte:disabled { opacity: 1; }
 .ecke { position: absolute; top: 3px; left: 5px; display: flex; flex-direction: column; align-items: center; line-height: 1; }
 .ecke b { font-size: 22px; }
 .ecke span { font-size: 19px; }
-.karte .fuss { position: absolute; bottom: 3px; left: 0; right: 0; font-size: 11px; }
+.karte .fuss { position: absolute; bottom: 3px; left: 0; right: 0; }
 .karte.gross b { font-size: 34px; line-height: 1; }
-.titel { font-size: 11px; }
-.regel { font-size: 9.5px; }
+.karte.sonder { gap: 1px; }
+.zeichen { font-size: 20px; line-height: 1; }
+.beschreibung strong { font-size: 18px; }
 .band { align-self: stretch; padding: 2px 0; border-radius: 3px; font-weight: 700; }
 .band:not([class*='farbe-']) { border: 1px solid #000; }
 

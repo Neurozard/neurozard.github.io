@@ -1,4 +1,4 @@
-// Kartendarstellung. Die Regeltexte sind reine Anzeige; was spielbar ist, sagt allein die Engine.
+// Die Regeltexte sind reine Anzeige; was spielbar ist, sagt allein die Engine.
 import { h } from './dom';
 import type { Farbe, Karte, Trumpf } from './protokoll';
 
@@ -9,21 +9,23 @@ export const FARBEN: Record<Farbe, { name: string; zeichen: string }> = {
   gruen: { name: 'Grün', zeichen: 'δ' },
 };
 
-const KURZREGEL: Record<string, string> = {
-  Drache: 'Gewinnt den Stich',
-  Fee: 'Schlägt den Drachen, sonst wie Narr',
-  Bombe: 'Stich zählt für niemanden',
-  Werwolf: 'Tauscht gegen die Trumpfkarte',
-  Jongleur: 'Wert 7½, dann Karten weitergeben',
-  Wolke: 'Wert 9¾, Ansage ±1',
-  Gestaltwandler: 'Zauberer oder Narr',
+// U+FE0E: als Textzeichen darstellen, nicht als farbiges Bildzeichen.
+const SONDERKARTEN: Record<string, { zeichen: string; regel: string }> = {
+  Drache: { zeichen: '▲', regel: 'Gewinnt den Stich' },
+  Fee: { zeichen: '✦\ufe0e', regel: 'Schlägt den Drachen, sonst wie Narr' },
+  Bombe: { zeichen: '●', regel: 'Stich zählt für niemanden' },
+  Werwolf: { zeichen: '☾\ufe0e', regel: 'Tauscht gegen die Trumpfkarte' },
+  Jongleur: { zeichen: '∴', regel: 'Wert 7½, dann Karten weitergeben' },
+  Wolke: { zeichen: '≈', regel: 'Wert 9¾, Ansage ±1' },
+  Gestaltwandler: { zeichen: '⇄\ufe0e', regel: 'Zauberer oder Narr' },
 };
 
 // Weiche Trennstellen für schmale Karten.
 const TRENNUNG: Record<string, string> = {
-  Gestaltwandler: 'Gestalt­wandler',
-  Jongleur: 'Jon­gleur',
-  Werwolf: 'Wer­wolf',
+  Gestaltwandler: 'Ge\u00adstalt\u00adwand\u00adler',
+  Jongleur: 'Jon\u00adgleur',
+  Werwolf: 'Wer\u00adwolf',
+  Zauberer: 'Zau\u00adberer',
 };
 
 export function trenne(text: string): string {
@@ -47,7 +49,7 @@ export function kartenText(k: Karte): string {
 }
 
 export function kurzregel(k: Karte): string {
-  return KURZREGEL[k.name] ?? '';
+  return SONDERKARTEN[k.name]?.regel ?? '';
 }
 
 function inhalt(k: Karte): { klasse: string; teile: HTMLElement[] } {
@@ -65,17 +67,18 @@ function inhalt(k: Karte): { klasse: string; teile: HTMLElement[] } {
   if (k.name === 'Zauberer' || k.name === 'Narr') {
     return {
       klasse: 'weiss gross',
-      teile: [h('b', {}, k.name === 'Narr' ? 'N' : 'W'), ...(k.als ? [] : [h('span', { class: 'fuss' }, k.name)])],
+      teile: [h('b', {}, k.name === 'Narr' ? 'N' : 'W'), ...(k.als ? [] : [h('span', { class: 'fuss' }, TRENNUNG[k.name] ?? k.name)])],
     };
   }
-  const teile = [h('b', { class: 'titel' }, TRENNUNG[k.name] ?? k.name)];
+  const teile = [
+    h('span', { class: 'zeichen' }, SONDERKARTEN[k.name]?.zeichen ?? ''),
+    h('b', { class: 'titel' }, TRENNUNG[k.name] ?? k.name),
+  ];
   if (k.farbe) {
     const f = FARBEN[k.farbe];
     teile.push(h('span', { class: `band farbe-${k.farbe}` }, `${f.zeichen} ${f.name}`));
   } else if (k.als) {
     teile.push(h('span', { class: 'band' }, `als ${k.als === 'narr' ? 'Narr' : 'Zauberer'}`));
-  } else {
-    teile.push(h('span', { class: 'regel' }, kurzregel(k)));
   }
   return { klasse: 'weiss sonder', teile };
 }

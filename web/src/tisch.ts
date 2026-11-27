@@ -3,7 +3,7 @@
 import { ersetze, h } from './dom';
 import type { Engine } from './engine';
 import { karte, kartenKnopf, kartenText, kurzregel, ruecken, trenne, trumpfFlaeche, trumpfText, trumpfZeichen } from './karten';
-import type { Aktion, Antwort, Ereignis, Legal, Rundenende, Zug, Zustand } from './protokoll';
+import type { Aktion, Antwort, Ereignis, Karte, Legal, Rundenende, Zug, Zustand } from './protokoll';
 
 const TITEL: Record<string, string> = {
   trumpf: 'Trumpffarbe wählen',
@@ -105,7 +105,9 @@ export class Tisch {
         await this.zeige(await this.rufe<Zug>({ typ: 'apply', aktion }), true);
       } else {
         this.male();
-        await this.zeige(await this.rufe<Zug>({ typ: 'botStep' }), false);
+        // Die Suche darf so lange rechnen, wie die Anzeige ohnehin noch steht; die Engine begrenzt den Wert.
+        const zeitMs = Math.max(0, Math.round(this.frei - Date.now()));
+        await this.zeige(await this.rufe<Zug>({ typ: 'botStep', zeitMs }), false);
       }
     }
   }
@@ -368,7 +370,7 @@ export class Tisch {
   private maleHandeln(): void {
     const teile: (HTMLElement | null)[] = [this.notiz && this.notiz !== this.meldung ? h('p', { class: 'notiz' }, this.notiz) : null];
     if (!this.antworte || !this.legal) {
-      teile.push(h('p', { class: 'dran-text' }, this.z.menschAmZug ? '' : `${this.name(this.z.amZug)} ist am Zug`),
+      teile.push(h('p', {}, this.z.menschAmZug ? '' : `${this.name(this.z.amZug)} ist am Zug`),
         h('button', {
           type: 'button', 'data-testid': 'weiter', 'data-fokus': 'weiter',
           onclick: () => {
@@ -382,9 +384,7 @@ export class Tisch {
       teile.push(this.maleAnsage(this.legal));
     } else {
       const gewaehlt = this.z.hand.find((k) => k.id === this.handWahl);
-      teile.push(h('p', { class: 'dran-text' }, gewaehlt
-        ? [gewaehlt.name, kurzregel(gewaehlt)].filter(Boolean).join(': ')
-        : 'Du bist am Zug. Wähle eine Karte.'),
+      teile.push(gewaehlt ? beschreibung(gewaehlt) : h('p', {}, 'Du bist am Zug. Wähle eine Karte.'),
       h('button', {
         type: 'button', class: 'haupt', 'data-testid': 'spielen', 'data-fokus': 'spielen',
         disabled: !gewaehlt, onclick: () => this.spieleKarte(),
@@ -427,6 +427,8 @@ export class Tisch {
     // Mehrere verschiedene Karten zur Wahl: erst markieren, dann bestätigen (gegen Fehlgriffe).
     const zweistufig = waehltKarten(d);
     const gewaehlt = d.aktionen.find((a) => a.id === this.dialogWahl);
+    // Beschrieben wird die markierte Karte oder die eine Karte, um deren Spielweise es geht.
+    const beschrieben = zweistufig ? gewaehlt?.karte : d.aktionen[0].karte;
     return h('div', { class: 'dialog', role: 'group', 'aria-label': d.titel, 'data-testid': 'dialog' },
       h('h2', {}, d.titel),
       h('div', { class: `optionen${zweistufig ? ' karten' : ''}` }, ...d.aktionen.map((a) => h('button', {
@@ -446,6 +448,7 @@ export class Tisch {
       },
       a.karte ? karte(a.karte) : a.trumpf && a.trumpf !== 'kein' ? trumpfFlaeche(a.trumpf) : null,
       zweistufig ? null : h('span', {}, trenne(a.text))))),
+      beschrieben && kurzregel(beschrieben) ? beschreibung(beschrieben) : null,
       zweistufig ? h('button', {
         type: 'button', class: 'haupt', 'data-testid': 'bestaetigen', 'data-fokus': 'bestaetigen',
         disabled: !gewaehlt, onclick: () => this.antworte?.(gewaehlt!.id),
@@ -499,6 +502,13 @@ export class Tisch {
       return knopf;
     }));
   }
+}
+
+function beschreibung(k: Karte): HTMLElement {
+  const regel = kurzregel(k);
+  return h('div', { class: 'beschreibung', 'data-testid': 'beschreibung' },
+    h('strong', {}, k.name),
+    regel ? h('p', {}, regel) : null);
 }
 
 function waehltKarten(d: Auswahl): boolean {
