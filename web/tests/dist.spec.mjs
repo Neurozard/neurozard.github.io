@@ -28,7 +28,7 @@ test('„Wizard“ steht nur im Hinweistext', () => {
 });
 
 test('keine Bilddateien', () => {
-  const erlaubt = /\.(html|css|js|wasm|wznn|woff2)$|^(LICENSE|NOTICE|schrift\/OFL)\.txt$/;
+  const erlaubt = /\.(html|css|js|wasm|wznn|woff2)$|^(LICENSE|NOTICE|THIRD-PARTY-NOTICES|schrift\/OFL)\.txt$/;
   for (const { name, inhalt } of dateien()) {
     expect(name).toMatch(erlaubt);
     expect(inhalt.toString('latin1'), name).not.toMatch(/data:image|<svg|^(\x89PNG|GIF8|\xff\xd8\xff)/);
@@ -39,7 +39,7 @@ test('externe Adressen sind nur die Links auf Info und Datenschutz', () => {
   const gefunden = new Set();
   for (const { name, inhalt } of dateien()) {
     // Die Lizenztexte nennen Adressen, rufen aber nichts auf.
-    if (name === 'schrift/OFL.txt' || name === 'LICENSE.txt') continue;
+    if (['schrift/OFL.txt', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt'].includes(name)) continue;
     for (const m of inhalt.toString('latin1').matchAll(/(?:https?|wss?):\/\/[^\s"'`<>()\\]+/g)) gefunden.add(m[0]);
   }
   expect([...gefunden].sort()).toEqual([
@@ -62,7 +62,7 @@ test('Engine, Worker und Modelle tragen den Hash ihres Inhalts im Namen', () => 
 
 test('ein anderes Modell ändert nur seinen Dateinamen und das Manifest', async ({}, info) => {
   const wurzel = info.outputPath('wurzel');
-  for (const f of ['wasm/worker.js', 'wasm/engine.js', 'wasm/engine.wasm', 'wasm/simd', 'models', 'LICENSE', 'NOTICE']) {
+  for (const f of ['wasm/worker.js', 'wasm/engine.js', 'wasm/engine.wasm', 'wasm/simd', 'models', 'LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES']) {
     cpSync(fileURLToPath(new URL(`../../${f}`, import.meta.url)), join(wurzel, f), { recursive: true });
   }
   const lauf = async (name) => {
@@ -92,4 +92,9 @@ test('ein anderes Modell ändert nur seinen Dateinamen und das Manifest', async 
   expect(neu).toEqual([expect.stringContaining(nachher.manifest.policy.url)]);
   expect(nachher.manifest.policy.url).not.toBe(vorher.manifest.policy.url);
   expect({ ...nachher.manifest, policy: null }).toEqual({ ...vorher.manifest, policy: null });
+});
+
+test('die Fremdlizenzen nennen die Emscripten-Version des Builds', () => {
+  const version = readFileSync(new URL('../../wasm/EMSDK_VERSION', import.meta.url), 'utf-8').trim();
+  expect(readFileSync(join(dist, 'THIRD-PARTY-NOTICES.txt'), 'utf-8')).toContain(`Emscripten ${version}`);
 });

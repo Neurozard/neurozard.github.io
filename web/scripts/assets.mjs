@@ -37,7 +37,7 @@ export async function erzeuge({ wurzel, ziel, manifest }) {
       throw new Error(`${datei} passt nicht zu models/SHA256SUMS.`);
     }
   }
-  for (const f of ['LICENSE', 'NOTICE']) await copyFile(path.join(wurzel, f), path.join(ziel, `${f}.txt`));
+  for (const f of ['LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES']) await copyFile(path.join(wurzel, f), path.join(ziel, `${f}.txt`));
   await writeFile(manifest, `// Erzeugt von scripts/assets.mjs.\nexport const MANIFEST = ${JSON.stringify(m, null, 2)} as const;\n`);
 }
 

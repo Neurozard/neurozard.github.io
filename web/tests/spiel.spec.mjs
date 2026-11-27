@@ -145,6 +145,10 @@ test('Regeln, Info und Datenschutz', async ({ page }) => {
   const lizenz = page.getByRole('link', { name: 'Apache-2.0' });
   await expect(lizenz).toHaveAttribute('href', '/LICENSE.txt');
   expect(await (await page.request.get('/LICENSE.txt')).text()).toContain('Apache License');
+  await expect(page.getByRole('link', { name: 'Lizenzen der Fremdbestandteile' }))
+    .toHaveAttribute('href', '/THIRD-PARTY-NOTICES.txt');
+  expect(await (await page.request.get('/THIRD-PARTY-NOTICES.txt')).text()).toContain('musl libc');
+  await expect(page.getByTestId('seite')).not.toContainText('folgt');
   await expect(page.getByRole('link', { name: 'Quellcode auf GitHub' }))
     .toHaveAttribute('href', 'https://github.com/neurozard/neurozard.github.io');
   await page.getByTestId('schliessen').click();

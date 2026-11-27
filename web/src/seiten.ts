@@ -72,8 +72,8 @@ function info(): HTMLElement[] {
     p('Thomas Strauss, Kontakt über GitHub: DDxMI7'),
     p(aussen(QUELLCODE, 'Quellcode auf GitHub')),
     p('Lizenz: ', h('a', { href: '/LICENSE.txt', target: '_blank' }, 'Apache-2.0')),
+    p(h('a', { href: '/THIRD-PARTY-NOTICES.txt', target: '_blank' }, 'Lizenzen der Fremdbestandteile')),
     p('Code mit Unterstützung von Claude Code geschrieben; Regeln, Design, Training und Auswertung von Thomas Strauss.'),
-    p('Auswertung der Bots: folgt'),
     h('h3', {}, 'Schrift'),
     p('Fira Sans, ', h('a', { href: '/schrift/OFL.txt', target: '_blank' }, 'SIL Open Font License 1.1')),
   ];

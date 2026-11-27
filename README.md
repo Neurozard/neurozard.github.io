@@ -69,7 +69,7 @@ Code mit Unterstützung von Claude Code geschrieben; Regeln, Design, Training un
 ## Lizenz
 
 Code und Modelle stehen unter der Apache-Lizenz 2.0 (`LICENSE`, `NOTICE`). Die Schrift Fira Sans steht unter der SIL Open
-Font License 1.1 (`web/public/schrift/OFL.txt`).
+Font License 1.1 (`web/public/schrift/OFL.txt`). Lizenztexte aller ausgelieferten Fremdbestandteile: `THIRD-PARTY-NOTICES`.
 
 ## Rechte am Spiel
 
