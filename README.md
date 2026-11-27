@@ -11,6 +11,7 @@ Spielen: <https://neurozard.github.io/> · Quellcode: <https://github.com/neuroz
 | `models/` | Policy-Netz `gen007.wznn`, Wertnetz `wert006.wznn`, `SHA256SUMS`, Beschreibung in `MODELS.md` |
 | `wasm/` | C-API `api.c`, Web Worker `worker.js`, Protokoll `PROTOKOLL.md`, Build- und Testskripte, Messseite `bench.html` |
 | `web/` | Spieloberfläche (Vite, TypeScript, ohne Framework), Schrift Fira Sans, Browsertests |
+| `analyse/` | Export der Trainings-Messdaten (`export.mjs`) und die bereinigten CSV-Dateien in `daten/` (Spalten in `daten/QUELLEN.md`) |
 | `tests/` | Regel-, Szenario- und Engine-Tests (eigenes Mini-Framework `tests/test.h`) |
 
 ## Bauen und testen
@@ -50,6 +51,9 @@ npx playwright install chromium && npm test    # Browsertests bei 360×800 und 4
 npm run messen       # Größen, Ladezeiten, Bot-Züge „schwer“
 npm run screenshots -- <Ordner>
 ```
+
+Die Seite „Auswertung“ (`web/auswertung/`) bekommt ihre Diagramme beim Bauen aus `analyse/daten/` (`web/scripts/diagramme.mjs`);
+sie kommt ohne JavaScript aus. Neue Messdaten: `node analyse/export.mjs <Pfad zum Trainings-Repo>`.
 
 Schalter in der Adresse für Tests und Fehlersuche: `?seed=12` (feste Partie), `?pause=0` (Anzeigedauer der Ereignisse in ms),
 `?simd=0` (Build ohne SIMD).

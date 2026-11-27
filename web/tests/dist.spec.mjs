@@ -8,6 +8,7 @@ import { erzeuge } from '../scripts/assets.mjs';
 import { zeichenDerOberflaeche, zeichenDerSchrift } from './schrift.mjs';
 
 const dist = fileURLToPath(new URL('../dist', import.meta.url));
+const AUSWERTUNG = 'auswertung/index.html';
 const hinweis = readFileSync(new URL('../../HINWEIS.md', import.meta.url), 'utf-8').replace(/^#.*$/m, '').trim();
 const dateien = (ordner = dist) => readdirSync(ordner, { recursive: true, withFileTypes: true })
   .filter((e) => e.isFile())
@@ -32,7 +33,27 @@ test('keine Bilddateien', () => {
   const erlaubt = /\.(html|css|js|wasm|wznn|woff2)$|^(LICENSE|NOTICE|THIRD-PARTY-NOTICES|schrift\/OFL)\.txt$/;
   for (const { name, inhalt } of dateien()) {
     expect(name).toMatch(erlaubt);
-    expect(inhalt.toString('latin1'), name).not.toMatch(/data:image|<svg|^(\x89PNG|GIF8|\xff\xd8\xff)/);
+    expect(inhalt.toString('latin1'), name).not.toMatch(/data:image|^(\x89PNG|GIF8|\xff\xd8\xff)/);
+    // Eingebettetes SVG gibt es allein für die Datendiagramme der Auswertung.
+    if (name !== AUSWERTUNG) expect(inhalt.toString('latin1'), name).not.toContain('<svg');
+  }
+});
+
+test('die Auswertung ist fertiges HTML: Diagramme nur aus Linien, Punkten und Text, kein Skript', () => {
+  const html = readFileSync(join(dist, AUSWERTUNG), 'utf-8');
+  const svg = html.match(/<svg.*?<\/svg>/gs);
+  expect(svg.length).toBeGreaterThan(15);
+  const elemente = new Set(svg.flatMap((s) => [...s.matchAll(/<([a-z]+)/g)].map((m) => m[1])));
+  expect([...elemente].sort()).toEqual(['circle', 'g', 'path', 'rect', 'svg', 'text', 'title']);
+  expect(html).not.toMatch(/<script|<!--diagramm|\son\w+=|style=|NaN|undefined/);
+  expect(html).toContain('Alle Diagramme sind aus eigenen Messdaten erzeugt.');
+});
+
+test('Messdaten und Build nennen weder Rechner noch Pfade', () => {
+  const daten = fileURLToPath(new URL('../../analyse/daten', import.meta.url));
+  for (const { name, inhalt } of [...dateien(daten), ...dateien()]) {
+    // /home/web_user ist das feste Scheinverzeichnis der Emscripten-Laufzeit im Browser.
+    expect(inhalt.toString('latin1').replaceAll('/home/web_user', ''), name).not.toMatch(/arch-nemesis|yama|\/home\/|CLW_/i);
   }
 });
 

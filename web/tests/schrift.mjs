@@ -84,7 +84,8 @@ export function zeichenDerOberflaeche() {
 
   const text = new Set(Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)));
   const quellen = [
-    ...ordner('web/src', '.ts'), 'web/index.html', 'HINWEIS.md', 'wasm/api.c', 'wasm/worker.js', ...ordner('engine', '.c'),
+    ...ordner('web/src', '.ts'), 'web/index.html', 'web/auswertung/index.html', 'web/scripts/diagramme.mjs',
+    'HINWEIS.md', 'wasm/api.c', 'wasm/worker.js', ...ordner('engine', '.c'),
   ];
   for (const f of quellen) {
     const inhalt = lies(f)

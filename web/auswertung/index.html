@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Wie die Computergegner von Neurozard gelernt haben: Begriffe und eigene Messdaten.">
+<meta name="theme-color" content="#4a2f1a">
+<title>Auswertung – Neurozard</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="/schrift/FiraSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/src/stil.css">
+<link rel="stylesheet" href="/src/auswertung.css">
+</head>
+<body>
+<header><nav aria-label="Seiten"><a href="/">Zum Spiel</a></nav></header>
+<main>
+<article class="auswertung">
+<h1>Wie die KI gelernt hat</h1>
+<p class="hinweis">Auswertung · Stand: spezialist-v1 (Policy-Netz gen007, Wertnetz wert006), 27. November 2026</p>
+
+<h2>Die drei Stufen</h2>
+<dl>
+<dt>leicht</dt>
+<dd>Die Heuristik: feste Faustregeln, ohne neuronales Netz.</dd>
+<dt>mittel</dt>
+<dd>Das Policy-Netz allein. Der Bot nimmt die Aktion, der das Netz die höchste Wahrscheinlichkeit gibt.</dd>
+<dt>schwer</dt>
+<dd>Suche über Welten, bei der das Policy-Netz die Kandidaten vorauswählt und das Wertnetz beim Kartenspiel Stellungen bewertet. Je nach Tempo rechnet der Bot 0,5 bis 1,5 Sekunden je Zug.</dd>
+</dl>
+
+<h2>Begriffe</h2>
+<dl>
+<dt>Suche über Welten</dt>
+<dd>Ein Spieler kennt die Karten der anderen nicht. Die Suche verteilt die unbekannten Karten viele Male so, dass es zu allem bisher Gesehenen passt. Jede solche Verteilung ist eine „Welt“. In jeder Welt probiert sie die möglichen Aktionen durch, spielt weiter und wählt am Ende die Aktion mit dem besten Durchschnitt.</dd>
+<dt>Policy-Netz</dt>
+<dd>Ein neuronales Netz, das nur sieht, was ein Spieler sehen darf, und jeder erlaubten Aktion eine Wahrscheinlichkeit gibt. Es lernt aus den Bewertungen der Suche.</dd>
+<dt>Wertnetz</dt>
+<dd>Ein zweites Netz, das schätzt, wie viele Punkte ein Spieler in der laufenden Runde bekommt. Es sieht dabei alle Hände. Das geht in der Suche, weil jede Welt alle Karten festlegt; so muss nicht jede Welt bis zum Rundenende gespielt werden.</dd>
+<dt>Generation</dt>
+<dd>Ein Trainingsdurchgang: Die Engine spielt viele Partien, meist gegen sich selbst. Mit den Daten der letzten Durchgänge und eines Anfangsbestands werden beide Netze weitertrainiert. gen001 und gen002 entstanden vor diesem Ablauf aus einem festen Bestand von Partien der Suche.</dd>
+<dt>Türsteher</dt>
+<dd>Die Prüfung am Ende einer Generation. Drei Paarungen aus Policy-Netz und Wertnetz (neu/neu, neu/alt, alt/neu) spielen gegen die bisherige Engine, mit gleicher Rechenzeit und denselben Kartenverteilungen auf getauschten Plätzen. Zulässig war eine Paarung, wenn die Summe der Punktdifferenzen über 3 bis 6 Spieler positiv war und bei keiner Spielerzahl das ganze 95-%-Intervall unter null lag. Die zulässige Paarung mit der größten Summe wurde übernommen. Ein Netz kann also übernommen werden, während das andere aus derselben Generation verworfen wird.</dd>
+</dl>
+
+<h2>Was gemessen wurde</h2>
+<p>Alle Zahlen stammen aus dem Training auf einem einzelnen Rechner, mit Computergegnern. Beim Türsteher rechnete die Engine nur 28 bis 42 Millisekunden je Entscheidung, also viel kürzer als die Stufe „schwer“ im Browser. Gegen Menschen wurde nicht gemessen. Die Intervalle sind 95-%-Intervalle; schließt ein Intervall die Null ein, ist der Unterschied mit dieser Messung nicht gesichert.</p>
+
+<h2>Lernkurve des Policy-Netzes</h2>
+<p>Gemessen auf Daten, die beim Training zurückgehalten wurden. Top-1 ist der Anteil der Entscheidungen, bei denen die erste Wahl des Netzes mit der ersten Wahl der Suche übereinstimmt. Die Validierungsdaten wechseln mit dem Datenbestand des Trainings, die Werte sind deshalb nur eingeschränkt vergleichbar.</p>
+<!--diagramm:lernkurve-->
+
+<h2>Wertnetz</h2>
+<p>Wie weit die geschätzten Rundenpunkte von den erzielten abweichen, ebenfalls auf zurückgehaltenen Daten der jeweiligen Generation.</p>
+<!--diagramm:wertnetz-->
+
+<h2>Türsteher</h2>
+<p>Punkte pro Runde der neuen Paarung minus die der bisherigen Engine, je Spielerzahl. Über null heißt: Die neue Paarung holte mehr Punkte. Je Generation und Spielerzahl wurden 32 oder 40 Kartenverteilungen gespielt.</p>
+<!--diagramm:tuersteher-->
+
+<h2>Liga</h2>
+<p>Nach jeder Generation spielt die dann aktuelle Engine auf einem Platz gegen ein gleichbleibendes Feld: die Heuristik oder eine Suche mit 400 Welten ohne Netze. Gezeigt sind die Punkte pro Runde der Engine minus die des Felds, bei 16 oder 20 Kartenverteilungen. Die Engine rechnet dabei so kurz wie beim Türsteher. Die Liga entscheidet nichts über die Übernahme.</p>
+<!--diagramm:liga-->
+
+<h2>Ansagegenauigkeit</h2>
+<p>Anteil der Runden, in denen die Ansage genau getroffen wurde, aus denselben Ligaspielen.</p>
+<!--diagramm:ansagen-->
+
+<p class="herkunft">Alle Diagramme sind aus eigenen Messdaten erzeugt.</p>
+<p><a href="/">Zum Spiel</a></p>
+</article>
+</main>
+</body>
+</html>

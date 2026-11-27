@@ -70,6 +70,7 @@ function info(): HTMLElement[] {
     h('p', { 'data-testid': 'hinweistext' }, HINWEIS),
     h('h3', {}, 'Wer dahintersteht'),
     p('Thomas Strauss, Kontakt über GitHub: DDxMI7'),
+    p(h('a', { href: '/auswertung/', target: '_blank' }, 'Auswertung: Wie die KI gelernt hat')),
     p(aussen(QUELLCODE, 'Quellcode auf GitHub')),
     p('Lizenz: ', h('a', { href: '/LICENSE.txt', target: '_blank' }, 'Apache-2.0')),
     p(h('a', { href: '/THIRD-PARTY-NOTICES.txt', target: '_blank' }, 'Lizenzen der Fremdbestandteile')),

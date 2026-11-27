@@ -74,6 +74,9 @@ main { max-width: 960px; margin: 0 auto; padding: 8px; }
 .hinweis { color: var(--leise); font-size: 14px; }
 .fehler { color: var(--fehler); font-weight: 700; overflow-wrap: anywhere; }
 
+.verweis { margin: 6px 0 0; text-align: center; }
+.verweis a { display: inline-block; padding: 11px 0; }
+
 fieldset { margin: 0 0 12px; padding: 0; border: 0; min-width: 0; }
 legend { margin-bottom: 4px; padding: 0; font-weight: 700; }
 .wahl { display: flex; gap: 6px; }

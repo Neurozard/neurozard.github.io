@@ -88,7 +88,8 @@ export function zeigeStart(
   ersetze(ziel, h('section', { class: 'tafel start' },
     h('h1', {}, 'Neurozard'),
     h('p', {}, 'Ein Stichspiel mit Ansagen und Sonderkarten gegen Computergegner, direkt im Browser und ohne Anmeldung.'),
-    formular, modelle, fuss));
+    formular, modelle, fuss,
+    h('p', { class: 'verweis' }, h('a', { href: '/auswertung/' }, 'Auswertung: Wie die KI gelernt hat'))));
   male();
   maleModelle();
   void bereit.then((r) => {
