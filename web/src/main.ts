@@ -60,3 +60,11 @@ function spiel(): void {
 }
 
 start();
+
+// /#info, /#datenschutz und /#regeln öffnen die Seite direkt, etwa aus der Auswertung. Danach fällt die Marke weg,
+// damit ein Neuladen nicht wieder den Dialog zeigt.
+const direkt = SEITEN.find((s) => `#${s.id}` === location.hash);
+if (direkt) {
+  history.replaceState(null, '', location.pathname + location.search);
+  oeffneSeite(direkt);
+}

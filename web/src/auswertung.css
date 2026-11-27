@@ -5,13 +5,13 @@
   --reihe-c: #179a0b;
 }
 
-nav a, .auswertung > p a {
+nav a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
   min-width: 44px;
 }
-nav a { padding: 6px 10px; border: 2px solid var(--papier); border-radius: 8px; color: #fff; font-size: 15px; text-decoration: none; }
+header nav a { padding: 6px 10px; border: 2px solid var(--papier); border-radius: 8px; color: #fff; font-size: 15px; text-decoration: none; }
 
 .auswertung { max-width: 720px; margin: 8px auto; padding: 14px 12px; border-radius: 12px; background: var(--papier); }
 .auswertung h2 { margin-top: 28px; }
@@ -51,6 +51,10 @@ summary { min-height: 44px; padding: 11px 0; font-weight: 700; cursor: pointer; 
 .rollbar tbody th { text-align: left; }
 .rollbar td span, .rollbar th span { color: var(--leise); font-size: 12px; font-weight: 400; }
 .herkunft { margin-top: 24px; font-weight: 700; }
+.fuss { width: min(720px, 100% - 16px); margin: 0 auto 8px; padding: 12px; border-radius: 12px; background: var(--papier); font-size: 14px; }
+.fuss p { margin: 0 0 4px; }
+.fuss nav { justify-content: flex-start; gap: 20px; padding: 0; background: none; }
+.fuss nav a { color: #0a3a9e; font-size: 16px; }
 
 @media (forced-colors: active) {
   .reihe-a, .reihe-b, .reihe-c, .neutral { --farbe: CanvasText; }

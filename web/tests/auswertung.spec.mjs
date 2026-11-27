@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { expect, pruefeSchrift, test } from './hilfen.mjs';
+
+const HINWEIS = readFileSync(new URL('../../HINWEIS.md', import.meta.url), 'utf-8').replace(/^#.*$/m, '').trim();
 
 const DIAGRAMME = { lernkurve: 2, wertnetz: 1, tuersteher: 4, liga: 4, ansagen: 8 };
 
@@ -30,9 +33,30 @@ async function pruefeSeite(page) {
   // Auch mit offenen Tabellen wird die Seite nicht breiter als der Bildschirm.
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   await expect(page.getByText('Alle Diagramme sind aus eigenen Messdaten erzeugt.')).toBeVisible();
-  for (const link of await page.getByRole('link', { name: 'Zum Spiel' }).all()) {
-    expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(43.5);
+  const fuss = page.locator('footer');
+  expect(await fuss.getByTestId('hinweistext').textContent()).toBe(HINWEIS);
+  await expect(fuss.getByTestId('hinweistext')).toBeVisible();
+  await expect(fuss.getByRole('link')).toHaveText(['Zum Spiel', 'Info', 'Datenschutz']);
+  for (const link of await page.getByRole('link').all()) {
+    const { width, height } = await link.boundingBox();
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(43.5);
   }
+}
+
+for (const [name, inhalt] of [['Info', 'Wer dahintersteht'], ['Datenschutz', 'localStorage']]) {
+  test(`die Fußzeile der Auswertung öffnet „${name}“ direkt`, async ({ page }) => {
+    await page.goto('/auswertung/');
+    await page.locator('footer').getByRole('link', { name }).click();
+    const dialog = page.getByRole('dialog', { name });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(inhalt);
+    await expect(page).toHaveURL('/');
+    await page.getByTestId('schliessen').click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId('starten')).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL('/auswertung/');
+  });
 }
 
 test('Auswertung: Diagramme, Zusammenfassungen und Tabellen', async ({ page }) => {

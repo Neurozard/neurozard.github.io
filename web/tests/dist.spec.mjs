@@ -26,7 +26,7 @@ test('„Wizard“ steht nur im Hinweistext', () => {
     }
     expect(text.includes('Wizard'), name).toBe(false);
   }
-  expect(mitHinweis.sort()).toEqual(['NOTICE.txt', expect.stringMatching(/^assets\/index-.*\.js$/)]);
+  expect(mitHinweis.sort()).toEqual(['NOTICE.txt', expect.stringMatching(/^assets\/index-.*\.js$/), AUSWERTUNG]);
 });
 
 test('keine Bilddateien', () => {
@@ -43,8 +43,17 @@ test('die Auswertung ist fertiges HTML: Diagramme nur aus Linien, Punkten und Te
   const html = readFileSync(join(dist, AUSWERTUNG), 'utf-8');
   const svg = html.match(/<svg.*?<\/svg>/gs);
   expect(svg.length).toBeGreaterThan(15);
-  const elemente = new Set(svg.flatMap((s) => [...s.matchAll(/<([a-z]+)/g)].map((m) => m[1])));
-  expect([...elemente].sort()).toEqual(['circle', 'g', 'path', 'rect', 'svg', 'text', 'title']);
+  // Nur einfache Zeichenelemente und Text, nur die dafür nötigen Attribute.
+  expect(html.match(/<svg/gi)).toHaveLength(svg.length);
+  const marken = svg.flatMap((s) => [...s.matchAll(/<([^\s/>]+)([^>]*)>/g)]);
+  expect([...new Set(marken.map((m) => m[1]))].sort()).toEqual(['circle', 'g', 'path', 'rect', 'svg', 'text', 'title']);
+  const attribute = new Set(marken.flatMap((m) => [...m[2].matchAll(/([^\s=/"]+)="[^"]*"/g)].map((a) => a[1])));
+  expect([...attribute].sort()).toEqual([
+    'aria-hidden', 'aria-label', 'class', 'cx', 'cy', 'd', 'focusable', 'height', 'r', 'role', 'text-anchor', 'viewBox', 'width', 'x', 'y',
+  ]);
+  // Keine Verweise nach außen: weder als Attribut noch als Element noch über CSS.
+  for (const s of svg) expect(s).not.toMatch(/href|url\(|<(image|use|foreignObject|style|a)\b|:\/\//i);
+  expect(html).not.toMatch(/xlink:|url\(|<(image|use|foreignObject|style)\b/i);
   expect(html).not.toMatch(/<script|<!--diagramm|\son\w+=|style=|NaN|undefined/);
   expect(html).toContain('Alle Diagramme sind aus eigenen Messdaten erzeugt.');
 });

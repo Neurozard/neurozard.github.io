@@ -1,15 +1,21 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { setzeEin } from './scripts/diagramme.mjs';
 
 const pfad = (p) => fileURLToPath(new URL(p, import.meta.url));
 
-// Die Diagramme der Auswertungsseite entstehen beim Bauen und stehen fertig im HTML.
+// Der Hinweistext kommt wörtlich aus HINWEIS.md, ohne die Überschrift.
+const hinweis = () => readFileSync(pfad('../HINWEIS.md'), 'utf-8').replace(/^#.*$/m, '').trim();
+
+// Diagramme und Hinweistext der Auswertungsseite entstehen beim Bauen und stehen fertig im HTML.
 const auswertung = {
   name: 'auswertung',
   transformIndexHtml: {
     order: 'pre',
-    handler: (html, { filename }) => filename === pfad('auswertung/index.html') ? setzeEin(html, pfad('../analyse/daten')) : html,
+    handler: (html, { filename }) => filename === pfad('auswertung/index.html')
+      ? setzeEin(html, pfad('../analyse/daten')).replace('<!--hinweis-->', hinweis)
+      : html,
   },
 };
 

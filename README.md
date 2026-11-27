@@ -53,7 +53,7 @@ npm run screenshots -- <Ordner>
 ```
 
 Die Seite „Auswertung“ (`web/auswertung/`) bekommt ihre Diagramme beim Bauen aus `analyse/daten/` (`web/scripts/diagramme.mjs`);
-sie kommt ohne JavaScript aus. Neue Messdaten: `node analyse/export.mjs <Pfad zum Trainings-Repo>`.
+sie kommt ohne JavaScript aus. Ihre Fußzeile führt über `/#info` und `/#datenschutz` zu den Dialogen des Spiels. Neue Messdaten: `node analyse/export.mjs <Pfad zum Trainings-Repo>`.
 
 Schalter in der Adresse für Tests und Fehlersuche: `?seed=12` (feste Partie), `?pause=0` (Anzeigedauer der Ereignisse in ms),
 `?simd=0` (Build ohne SIMD).
