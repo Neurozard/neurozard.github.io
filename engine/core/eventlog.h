@@ -1,5 +1,5 @@
 /* Ereignis-Log außerhalb des heißen Zustands: sammelt die RoundEvents einer Runde
- * in einem Array fester Größe (kein malloc). Für Logs, Replay und später Netz-Merkmale. */
+ * in einem Array fester Größe (kein malloc). Für Logs und Replay. */
 #ifndef WIZARD_CORE_EVENTLOG_H
 #define WIZARD_CORE_EVENTLOG_H
 

@@ -59,7 +59,7 @@ void wertmodel_free(WertModel *m) {
 }
 
 const WertModel *wertmodel_get(const char *path, char *err, size_t cap) {
-    if (!path || !*path) { snprintf(err, cap, "Kein Wertnetz angegeben (z. B. wert=models/wert001.wznn)."); return NULL; }
+    if (!path || !*path) { snprintf(err, cap, "Kein Wertnetz angegeben (z. B. wert=models/wert.wznn)."); return NULL; }
     if (strlen(path) >= sizeof g_cache[0].path) { snprintf(err, cap, "Modellpfad zu lang."); return NULL; }
     struct stat sb;
     if (stat(path, &sb) != 0) { snprintf(err, cap, "Wertnetz „%s“ nicht gefunden.", path); return NULL; }
@@ -112,7 +112,7 @@ bool wertmodel_current_path(char *path, size_t cap, char *err, size_t errcap) {
     fclose(f);
     size_t n = strlen(name);
     while (n && (name[n - 1] == '\n' || name[n - 1] == '\r' || name[n - 1] == ' ' || name[n - 1] == '\t')) name[--n] = 0;
-    if (!n || strchr(name, '/')) { snprintf(err, errcap, "„%s“ muss einen reinen Dateinamen enthalten (z. B. wert001.wznn).", idx); return false; }
+    if (!n || strchr(name, '/')) { snprintf(err, errcap, "„%s“ muss einen reinen Dateinamen enthalten (z. B. wert.wznn).", idx); return false; }
     int w = snprintf(path, cap, "%s/%s", netmodel_dir(), name);
     if (w < 0 || (size_t)w >= cap) { snprintf(err, errcap, "Modellpfad zu lang."); return false; }
     struct stat sb;
@@ -124,26 +124,6 @@ const WertModel *wertmodel_get_current(char *err, size_t cap) {
     char path[300];
     if (!wertmodel_current_path(path, sizeof path, err, cap)) return NULL;
     return wertmodel_get(path, err, cap);
-}
-
-bool wertmodel_set_current(const char *name, char *err, size_t errcap) {
-    size_t n = name ? strlen(name) : 0;
-    if (!n || strchr(name, '/') || n < 6 || strcmp(name + n - 5, ".wznn") != 0) {
-        snprintf(err, errcap, "Erwartet wird ein Dateiname im Ordner %s mit Endung .wznn (ohne Pfad).", netmodel_dir());
-        return false;
-    }
-    char path[300], e[300];
-    snprintf(path, sizeof path, "%s/%s", netmodel_dir(), name);
-    if (!wertmodel_get(path, e, sizeof e)) { snprintf(err, errcap, "%s", e); return false; }
-    char idx[300], tmp[320];
-    snprintf(idx, sizeof idx, "%s/AKTUELL-WERT", netmodel_dir());
-    snprintf(tmp, sizeof tmp, "%s.tmp", idx);
-    FILE *f = fopen(tmp, "w");
-    if (!f) { snprintf(err, errcap, "„%s“ lässt sich nicht schreiben.", tmp); return false; }
-    bool ok = fprintf(f, "%s\n", name) > 0;
-    ok = fclose(f) == 0 && ok;
-    if (!ok || rename(tmp, idx) != 0) { remove(tmp); snprintf(err, errcap, "„%s“ lässt sich nicht schreiben.", idx); return false; }
-    return true;
 }
 
 struct WertWork {

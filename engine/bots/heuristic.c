@@ -22,7 +22,6 @@ static const HeuParams DEFAULT_PARAMS = {
     .pass_surplus = 0.0,
 };
 
-HeuParams heuristic_params_default(void) { return DEFAULT_PARAMS; }
 const HeuParams *heuristic_params_ref(void) { return &DEFAULT_PARAMS; }
 
 #define WIZ_MASK ((((CardSet)1 << NUM_WIZARDS) - 1) << CARD_WIZARD_FIRST)
@@ -218,8 +217,6 @@ static double hand_pot(Hc *c) {
     CS_FOREACH(k, c->is->hand) sum += card_pot(c, k);
     return sum;
 }
-
-/* --- Entscheidungen ---------------------------------------------------------- */
 
 static Action decide_bid(Hc *c, const Action *legal, int nl) {
     double est = hand_pot(c) + c->P->bid_shift;

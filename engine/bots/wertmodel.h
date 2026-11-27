@@ -5,7 +5,7 @@
  * Arbeitsbereich je Thread (`WertWork`: Inferenz-Klon + Merkmalspuffer, vom Aufrufer angelegt) und der dünnen ersten Schicht (`net_forward_sparse`): Jede Zeile wird für
  * sich gerechnet, das Ergebnis hängt weder von der Batchgröße noch von der Threadzahl ab.
  *
- * Modell-Index: `models/AKTUELL-WERT` (Dateiname) ist das Standard-Wertnetz (`wert=aktuell`, Standard von `such` im Solo-Modus). */
+ * Modell-Index: `models/AKTUELL-WERT` (Dateiname) ist das Standard-Wertnetz (`wert=aktuell`, Standard von `such` gegen Menschen). */
 #ifndef WIZARD_BOTS_WERTMODEL_H
 #define WIZARD_BOTS_WERTMODEL_H
 
@@ -19,7 +19,7 @@
 typedef struct WertModel {
     Net *net;
     char path[256];
-    char name[80];     /* Dateiname ohne Endung, z. B. „wert001“ */
+    char name[80];     /* Dateiname ohne Endung, z. B. „wert006“ */
     char arch[80];     /* Rumpf, z. B. „256-128“ */
     unsigned generation;
 } WertModel;
@@ -30,7 +30,6 @@ WertModel *wertmodel_from_mem(const void *data, size_t len, const char *name, ch
 void wertmodel_free(WertModel *m);
 
 bool wertmodel_current_path(char *path, size_t cap, char *err, size_t errcap);
-bool wertmodel_set_current(const char *name, char *err, size_t errcap);
 const WertModel *wertmodel_get_current(char *err, size_t cap);
 
 enum { WERT_BATCH = 64 };

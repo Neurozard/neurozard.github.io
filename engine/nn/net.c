@@ -13,19 +13,6 @@
 #include "features/features.h"
 #include "nn/gemm.h"
 
-/* --- Architektur ---------------------------------------------------------------------------------------------- */
-
-NetArch net_arch_default(int in_dim) {
-    NetArch a;
-    memset(&a, 0, sizeof a);
-    a.in_dim = in_dim;
-    a.nh = 3;
-    a.h[0] = 512;
-    a.h[1] = 512;
-    a.h[2] = 256;
-    return a;
-}
-
 bool net_arch_parse(NetArch *a, int in_dim, const char *text) {
     memset(a, 0, sizeof *a);
     a->in_dim = in_dim;
@@ -50,14 +37,6 @@ bool net_arch_parse_wert(NetArch *a, int in_dim, const char *text) {
     if (!net_arch_parse(a, in_dim, text)) return false;
     a->kind = NET_KIND_WERT;
     return true;
-}
-
-void net_arch_format(const NetArch *a, char *buf, size_t cap) {
-    size_t n = (size_t)snprintf(buf, cap, "%d", a->in_dim);
-    for (int i = 0; i < a->nh && n < cap; i++) n += (size_t)snprintf(buf + n, cap - n, "-%d", a->h[i]);
-    if (n >= cap) return;
-    if (a->kind == NET_KIND_WERT) snprintf(buf + n, cap - n, "-[Wert|1|%d]", NET_AUX);
-    else snprintf(buf + n, cap - n, "-[%d|1|%d]", NET_POLICY, NET_AUX);
 }
 
 static bool arch_valid(const NetArch *a) {
@@ -101,15 +80,6 @@ size_t net_param_count(const NetArch *a) {
     size_t t;
     build_layers(a, l, &t);
     return t;
-}
-
-double net_flops_forward(const NetArch *a) {
-    NetLayer l[NET_MAX_HIDDEN + 3];
-    size_t t;
-    int n = build_layers(a, l, &t);
-    double f = 0;
-    for (int i = 0; i < n; i++) f += 2.0 * l[i].in * l[i].out;
-    return f;
 }
 
 static void *amalloc(size_t bytes) {
@@ -199,8 +169,6 @@ bool net_reserve(Net *n, int batch) {
     return true;
 }
 
-/* --- Vorwärts ------------------------------------------------------------------------------------------------- */
-
 static void bias_act(float *a, const float *bias, int B, int N, bool relu) {
     int nt = nn_threads();
     bool par = nt > 1 && (long)B * N > 20000;
@@ -289,8 +257,6 @@ void net_infer(Net *n, const float *x, const uint8_t *mask, int B, float *probs,
         if (value) value[i] = n->value[i] * NET_VALUE_SCALE;
     }
 }
-
-/* --- Verlust und Rückwärtslauf --------------------------------------------------------------------------------- */
 
 static void col_sum(const float *g, int B, int N, float *out) {
     int nt = nn_threads();
@@ -428,8 +394,6 @@ void net_loss(Net *n, const NetBatch *b, bool backward, NetLoss *out) {
     }
 }
 
-/* --- AdamW ---------------------------------------------------------------------------------------------------- */
-
 NetOptim net_optim_default(void) {
     NetOptim o = {1e-3f, 0.9f, 0.999f, 1e-8f, 1e-2f, 1.0f};
     return o;
@@ -475,8 +439,6 @@ double net_adamw_step(Net *n, const NetOptim *o) {
     }
     return norm;
 }
-
-/* --- Datei ---------------------------------------------------------------------------------------------------- */
 
 typedef struct {
     FILE *f;

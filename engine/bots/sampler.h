@@ -41,8 +41,6 @@ void sampler_build_world(const InfoState *is, const CardSet hands[MAX_PLAYERS], 
 /* Zieht eine Welt (sampler_deal + sampler_build_world). false bei Widerspruch. */
 bool sampler_draw(const InfoState *is, Rng *rng, RoundState *out, SamplerStats *st);
 
-/* --- Ansage-Gewichtung ------------------------------------------------------------------------------------------ */
-
 /* Plausibilität der Welt, gegeben die bisherigen Ansagen der Gegner: je Gegner Normalverteilung der Ansage um die
  * Ansage-Schätzung der Heuristik für seine Ausgangshand (Hand zur Zeit der Ansage = jetzige Hand + schon gespielte
  * Karten), Produkt über die Gegner. `sigma` ist die Streuung in Stichen. Ergebnis in (0, 1]. */

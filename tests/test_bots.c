@@ -1,4 +1,4 @@
-/* Bots (RULES.md B-01 … B-04): Legalität in allen Mischungen, Heuristik-Szenarien, Registry. */
+/* Bots (B-01 … B-04): Legalität in allen Mischungen, Heuristik-Szenarien, Registry. */
 #include <stdlib.h>
 
 #include "bot_fuzz_core.h"
@@ -26,35 +26,35 @@ TEST(registry_names_and_errors, "B-03") {
     char err[200];
     CHECK(bot_create("zufall", BOT_FOR_SOLO, &b, err, sizeof err));
     CHECK_EQ_STR(b.bot.name, "zufall");
-    CHECK(bot_create("HEURISTIK", BOT_FOR_TABLE, &b, err, sizeof err));
+    CHECK(bot_create("HEURISTIK", BOT_FOR_SOLO, &b, err, sizeof err));
     CHECK_EQ_STR(b.bot.name, "heuristik");
     CHECK(b.bot.detail != NULL && b.bot.detail[0]);
     CHECK(b.bot.choose != NULL);
-    CHECK(!bot_create("gibtesnicht", BOT_FOR_ARENA, &b, err, sizeof err));
+    CHECK(!bot_create("gibtesnicht", BOT_FOR_VERGLEICH, &b, err, sizeof err));
     CHECK(strstr(err, "Unbekannter Bot") != NULL);
     CHECK(bot_create("such", BOT_FOR_SOLO, &b, err, sizeof err));       /* Such-Engine: überall erlaubt */
     CHECK_EQ_STR(b.bot.name, "such");
     CHECK_EQ_STR(bot_detail(&b.bot), "PIMC 400 Welten");
-    CHECK(bot_create("Such:samples=50,ziel=relativ,gewicht=an", BOT_FOR_TABLE, &b, err, sizeof err));
+    CHECK(bot_create("Such:samples=50,ziel=relativ,gewicht=an", BOT_FOR_SOLO, &b, err, sizeof err));
     CHECK_EQ_INT(b.bot.sp.samples, 50);
     CHECK_EQ_INT(b.bot.sp.objective, SEARCH_RELATIVE);
     CHECK(b.bot.sp.weight_bids);
     CHECK_EQ_STR(bot_detail(&b.bot), "PIMC 50 Welten, relativ, Ansage-Gewichtung");
-    CHECK(bot_create("such:zeit=500ms", BOT_FOR_ARENA, &b, err, sizeof err));
+    CHECK(bot_create("such:zeit=500ms", BOT_FOR_VERGLEICH, &b, err, sizeof err));
     CHECK_EQ_INT(b.bot.sp.samples, 0);
     CHECK(b.bot.sp.time_ms == 500);
-    CHECK(!bot_create("such:samples=0", BOT_FOR_ARENA, &b, err, sizeof err));
-    CHECK(!bot_create("such:ziel=blau", BOT_FOR_ARENA, &b, err, sizeof err));
-    CHECK(!bot_create("such:unsinn=3", BOT_FOR_ARENA, &b, err, sizeof err));
+    CHECK(!bot_create("such:samples=0", BOT_FOR_VERGLEICH, &b, err, sizeof err));
+    CHECK(!bot_create("such:ziel=blau", BOT_FOR_VERGLEICH, &b, err, sizeof err));
+    CHECK(!bot_create("such:unsinn=3", BOT_FOR_VERGLEICH, &b, err, sizeof err));
     CHECK(strstr(err, "Unbekannter Parameter") != NULL);
-    CHECK(!bot_create("heuristik:samples=5", BOT_FOR_ARENA, &b, err, sizeof err));   /* nur such hat Parameter */
+    CHECK(!bot_create("heuristik:samples=5", BOT_FOR_VERGLEICH, &b, err, sizeof err));   /* nur such hat Parameter */
     CHECK(strstr(err, "keine Parameter") != NULL);
-    CHECK(!bot_create("netz", BOT_FOR_ARENA, &b, err, sizeof err));
-    CHECK(!bot_create("", BOT_FOR_ARENA, &b, err, sizeof err));
+    CHECK(!bot_create("netz", BOT_FOR_VERGLEICH, &b, err, sizeof err));
+    CHECK(!bot_create("", BOT_FOR_VERGLEICH, &b, err, sizeof err));
     CHECK_EQ_STR(bot_display_name("heuristik"), "Heuristik");
     CHECK_EQ_STR(bot_display_name("such"), "Such");
     char lab[80];
-    CHECK(bot_create("such:samples=200", BOT_FOR_ARENA, &b, err, sizeof err));
+    CHECK(bot_create("such:samples=200", BOT_FOR_VERGLEICH, &b, err, sizeof err));
     bot_label(&b.bot, lab, sizeof lab);
     CHECK_EQ_STR(lab, "Such 200");
 }
@@ -79,8 +79,6 @@ TEST(bot_list_splits_parameters_from_entries, "B-03") {
     CHECK(bot_list_next(&p, item, sizeof item));
     CHECK_EQ_STR(item, "such:samples=3");
 }
-
-/* --- Szenarien für die Heuristik ---------------------------------------------- */
 
 static void step(RoundState *s, InfoState *is, const char *tok) {
     Action a;

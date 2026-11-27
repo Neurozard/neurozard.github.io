@@ -5,8 +5,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* --- Karten-IDs (R-02) ------------------------------------------------------ */
-
 typedef uint8_t Card;
 
 enum {
@@ -83,8 +81,6 @@ CardKind card_kind(Card c);
 const char *card_name(Card c);
 /* Deutscher Farbname („Blau“, „Rot“, „Grün“, „Gelb“); „?“ bei ungültiger Farbe. */
 const char *suit_name(int suit);
-
-/* --- Kartenmengen ------------------------------------------------------------ */
 
 typedef unsigned __int128 CardSet;
 

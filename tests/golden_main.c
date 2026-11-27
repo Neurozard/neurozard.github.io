@@ -46,7 +46,7 @@ static bool run_one(int kind, int players, int rounds, int threads, const char *
     bot_spec(kind, threads, policy, wert, spec, sizeof spec);
     SeatBot seats[MAX_PLAYERS];
     for (int p = 0; p < players; p++)
-        if (!bot_create(spec, BOT_FOR_ARENA, &seats[p], err, cap)) return false;
+        if (!bot_create(spec, BOT_FOR_VERGLEICH, &seats[p], err, cap)) return false;
     RuleConfig cfg = rule_config_default(players);
     Sha256 h;
     sha256_init(&h);

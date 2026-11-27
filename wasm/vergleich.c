@@ -10,7 +10,7 @@
  *                                                         25. Entscheidungspunkt, damit alle Rundengrößen vorkommen)
  *
  * <bot>: Stufe oder Bot-Angabe wie in api_new_game; Modelle aus models/gen007.wznn und models/wert006.wznn (Policy-Prior k = 4,
- * Masse 0,9 und Wertnetz wie im Solo-Modus). */
+ * Masse 0,9 und Wertnetz wie gegen Menschen). */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
@@ -249,7 +249,7 @@ static int cmd_worlds(double ms, int count, uint64_t seed) {
 static int cmd_golden(int rounds) {
     static const char *const LABELS[4] = {"heuristik", "such100", "netz", "such100+wert+prior"};
     static const char *const SPECS[4] = {"heuristik", "such:samples=100", "netz", "such:samples=100"};
-    static const BotUse USE[4] = {BOT_FOR_SOLO, BOT_FOR_ARENA, BOT_FOR_SOLO, BOT_FOR_SOLO};
+    static const BotUse USE[4] = {BOT_FOR_SOLO, BOT_FOR_VERGLEICH, BOT_FOR_SOLO, BOT_FOR_SOLO};
     for (int k = 0; k < 4; k++)
         for (int players = 3; players <= 6; players++) {
             SeatBot seats[MAX_PLAYERS];

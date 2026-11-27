@@ -35,7 +35,7 @@ typedef struct {
     bool cloud_keeps_house_rule;    /* A-04 (false): true = Wolke darf die Summe nicht auf r bringen */
     bool bomb_lead_binds_suit;      /* A-05 (false): true = Bombe als Eröffnung wirkt wie ein Narr (nächste
                                        Farbkarte bestimmt die Farbe UND die Bedienpflicht) */
-    /* Zusatzschalter für einen in RULES.md nicht geregelten Fall (siehe Abschnitt 14). */
+    /* Zusatzschalter für einen in RULES.md nicht geregelten Fall. */
     bool cloud_before_juggler;      /* false: erst Jongleur-Weitergabe, dann Wolke */
 } RuleConfig;
 
@@ -113,7 +113,7 @@ SetupStatus round_setup(RoundState *s, const RuleConfig *cfg, int round, int dea
 /* Mischt, teilt aus und deckt die Trumpfkarte auf. */
 SetupStatus round_init(RoundState *s, const RuleConfig *cfg, int round, int dealer, Rng *rng);
 
-/* Ereignis einer Aktion (für Logs, Replay und später die Merkmale der Netze). */
+/* Ereignis einer Aktion (für Logs und Replay). */
 typedef struct {
     Action action;           /* ausgeführte Aktion */
     uint8_t actor;           /* Spieler, der entschieden hat */
@@ -155,10 +155,6 @@ typedef struct {
 void round_trick_outcome(int players, int trump, int trick_suit, const Card *cards, const uint8_t *vars,
                          TrickOutcome *out);
 
-/* Spieler, der entscheiden muss; −1 wenn die Runde vorbei ist. */
-static inline int round_current_player(const RoundState *s) {
-    return s->phase == PHASE_ROUND_OVER ? -1 : (int)s->current;
-}
 static inline bool round_is_over(const RoundState *s) { return s->phase == PHASE_ROUND_OVER; }
 
 /* Punkte der Runde (R-28, R-29), auch mitten in der Runde als „Stand, wenn jetzt Schluss wäre“. */

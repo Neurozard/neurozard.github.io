@@ -31,7 +31,6 @@ bool gemm_blas_compiled(void) {
 #endif
 }
 void gemm_use_blas(bool on) { g_use_blas = on && gemm_blas_compiled(); }
-bool gemm_using_blas(void) { return g_use_blas; }
 
 enum { MR = 4, NB = 256, KB = 128 };
 

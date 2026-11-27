@@ -26,7 +26,6 @@ void gemm_own_nt(int M, int N, int K, const float *A, int lda, const float *B, i
 bool gemm_blas_compiled(void);
 /* Standard der Dispatcher: true, wenn mit OpenBLAS übersetzt. Ohne OpenBLAS bleibt es false. */
 void gemm_use_blas(bool on);
-bool gemm_using_blas(void);
 
 void gemm_nn(int M, int N, int K, const float *A, int a_rs, int a_cs, const float *B, int ldb, float *C, int ldc,
              bool acc);

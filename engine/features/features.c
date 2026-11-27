@@ -240,7 +240,6 @@ static const Layout *layout_of(int which) {
 static const Layout *layout(void) { return layout_of(0); }
 
 int features_dim_actual(void) { return layout()->dim; }
-int features_full_dim_actual(void) { return layout_of(1)->dim; }
 
 void features_encode_full(const RoundState *s, int perspective, float *out) {
     Wr w = {out, 0, NULL, 0};
@@ -264,8 +263,6 @@ int features_action_mask(const InfoState *is, uint8_t mask[NUM_ACTIONS]) {
     }
     return n;
 }
-
-/* --- Vertauschung ------------------------------------------------------------------------------------------- */
 
 void features_perm_identity(uint8_t perm[4]) {
     for (int i = 0; i < 4; i++) perm[i] = (uint8_t)i;
@@ -356,53 +353,6 @@ void features_permute_vector(const float *in, const uint8_t perm[4], float *out)
             for (int c = 0; c < NUM_NUMBER_CARDS; c++) out[o + perm[c / NUM_VALUES] * NUM_VALUES + c % NUM_VALUES] = in[o + c];
         } else {
             for (int s = 0; s < NUM_SUITS; s++) out[o + perm[s]] = in[o + s];
-        }
-    }
-}
-
-/* --- Vollinfo: Vertauschung ------------------------------------------------------------------------------------ */
-
-void features_perm_random_full(const RoundState *s, Rng *rng, uint8_t perm[4]) {
-    features_perm_identity(perm);
-    int fixed = (s->trump >= 0 && s->trump < NUM_SUITS) ? s->trump : -1;
-    int pool[4], np = 0;
-    for (int su = 0; su < NUM_SUITS; su++)
-        if (su != fixed) pool[np++] = su;
-    uint8_t tgt[4];
-    for (int i = 0; i < np; i++) tgt[i] = (uint8_t)pool[i];
-    for (int i = np - 1; i > 0; i--) {
-        int j = (int)rng_below(rng, (uint64_t)i + 1);
-        uint8_t t = tgt[i]; tgt[i] = tgt[j]; tgt[j] = t;
-    }
-    for (int i = 0; i < np; i++) perm[pool[i]] = tgt[i];
-}
-
-void features_permute_roundstate(const RoundState *in, const uint8_t perm[4], RoundState *out) {
-    *out = *in;
-    for (int p = 0; p < MAX_PLAYERS; p++) {
-        out->hands[p] = permute_set(in->hands[p], perm);
-        out->trick_card[p] = features_permute_card(in->trick_card[p], perm);
-        out->pass_pick[p] = features_permute_card(in->pass_pick[p], perm);
-        Card c = in->trick_card[p];
-        if ((c == CARD_JUGGLER || c == CARD_CLOUD) && in->trick_var[p] < NUM_SUITS) out->trick_var[p] = perm[in->trick_var[p]];
-    }
-    out->stack = permute_set(in->stack, perm);
-    out->played = permute_set(in->played, perm);
-    out->out = permute_set(in->out, perm);
-    out->trump_card = features_permute_card(in->trump_card, perm);
-    if (in->trump >= 0 && in->trump < NUM_SUITS) out->trump = (int8_t)perm[in->trump];
-    if (in->trick_suit >= 0 && in->trick_suit < NUM_SUITS) out->trick_suit = (int8_t)perm[in->trick_suit];
-}
-
-void features_permute_vector_full(const float *in, const uint8_t perm[4], float *out) {
-    memcpy(out, in, sizeof(float) * FULL_FEATURE_DIM);
-    const Layout *l = layout_of(1);
-    for (int b = 0; b < l->n; b++) {
-        int o = l->b[b].off;
-        if (l->b[b].kind == BLK_CARDS) {
-            for (int c = 0; c < NUM_NUMBER_CARDS; c++) out[o + perm[c / NUM_VALUES] * NUM_VALUES + c % NUM_VALUES] = in[o + c];
-        } else {
-            for (int su = 0; su < NUM_SUITS; su++) out[o + perm[su]] = in[o + su];
         }
     }
 }

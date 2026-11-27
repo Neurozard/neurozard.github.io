@@ -8,8 +8,6 @@ static int is_space(char c) { return c == ' ' || c == '\t' || c == ','; }
 
 static char lower(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c; }
 
-/* --- Aktionen ---------------------------------------------------------------- */
-
 NotationError notation_parse_action(const RoundState *s, const char *tok, Action *out) {
     if (!s || !tok || !out) return NOTE_ERR_NULL;
     size_t len = strlen(tok);
@@ -121,8 +119,6 @@ NotationError notation_format_action(Action a, char *buf, size_t cap) {
     }
 }
 
-/* --- Aufbau aus Notation ----------------------------------------------------- */
-
 SetupStatus round_setup_notation(RoundState *s, const RuleConfig *cfg, int round, int dealer,
                                  const char *hands_str, const char *trump_str) {
     if (!s || !cfg || !hands_str) return SETUP_ERR_NULL;
@@ -167,8 +163,6 @@ SetupStatus round_setup_notation(RoundState *s, const RuleConfig *cfg, int round
     }
     return round_setup(s, cfg, round, dealer, hands, trump);
 }
-
-/* --- Ausgabe ----------------------------------------------------------------- */
 
 static void print_card(FILE *f, Card c) {
     char b[CARD_TOKEN_MAX];

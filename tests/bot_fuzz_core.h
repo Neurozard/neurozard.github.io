@@ -68,7 +68,7 @@ static inline int botfuzz_one(uint64_t seed, const BotMix *mix, BotFuzzStats *st
     char err[200];
     for (int p = 0; p < n; p++) {
         const char *name = mix->bots[rng_below(&rng, (uint64_t)mix->n)];
-        if (!bot_create(name, BOT_FOR_ARENA, &seats[p], err, sizeof err)) {
+        if (!bot_create(name, BOT_FOR_VERGLEICH, &seats[p], err, sizeof err)) {
             fprintf(out, "BOTFUZZ: %s\n", err);
             return 1;
         }

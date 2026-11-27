@@ -1,4 +1,4 @@
-/* Tests für den Informationszustand (RULES.md §15, I-01 … I-08). */
+/* Tests für den Informationszustand (I-01 … I-08). */
 #include <stdlib.h>
 
 #include "bots/random_policy.h"

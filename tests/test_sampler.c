@@ -1,4 +1,4 @@
-/* Sampler (RULES.md S-01 … S-05): gültige Welten, Gleichverteilung, Sackgassen, echte InfoStates. */
+/* Sampler (S-01 … S-05): gültige Welten, Gleichverteilung, Sackgassen, echte InfoStates. */
 #include <math.h>
 #include <stdlib.h>
 

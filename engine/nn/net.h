@@ -31,7 +31,7 @@ typedef struct {
     int in_dim;
     int nh;
     int h[NET_MAX_HIDDEN];
-    int kind;                   /* NET_KIND_*; 0 = Policy-Netz (alle älteren Modelle) */
+    int kind;                   /* NET_KIND_*; 0 = Policy-Netz */
 } NetArch;
 
 /* Metadaten der Modelldatei. */
@@ -72,13 +72,10 @@ typedef struct Net {
     double *rowloss;            /* 3 × cap */
 } Net;
 
-/* Startgröße laut Plan. */
-NetArch net_arch_default(int in_dim);
 /* Liest „512,512,256“ (1 bis NET_MAX_HIDDEN Größen); false bei Fehler. */
 bool net_arch_parse(NetArch *a, int in_dim, const char *text);
 /* Wertnetz-Architektur: wie net_arch_parse, setzt aber kind = NET_KIND_WERT. */
 bool net_arch_parse_wert(NetArch *a, int in_dim, const char *text);
-void net_arch_format(const NetArch *a, char *buf, size_t cap);
 
 /* Erzeugt ein Netz mit He-Initialisierung (Rumpf) bzw. kleiner Initialisierung (Köpfe). NULL bei ungültiger Architektur. */
 Net *net_create(const NetArch *arch, uint64_t seed);
@@ -89,9 +86,7 @@ void net_free(Net *n);
 Net *net_clone_infer(const Net *src, int batch);
 /* Legt Arbeitsspeicher für Batches bis `batch` Zeilen an (vergrößert bei Bedarf). false bei Speichermangel. */
 bool net_reserve(Net *n, int batch);
-/* Anzahl der Parameter, Multiplikationen je Beispiel (Vorwärts). */
 size_t net_param_count(const NetArch *a);
-double net_flops_forward(const NetArch *a);   /* Gleitkommaoperationen je Beispiel, vorwärts */
 
 /* Vorwärtslauf für B Zeilen (x: B × in_dim). Danach stehen logits, value, aux im Netz. B ≤ cap. */
 void net_forward(Net *n, const float *x, int B);
@@ -103,8 +98,6 @@ void net_forward_sparse(Net *n, const float *x, int B);
 
 /* Inferenz: Vorwärtslauf + maskierte Softmax. mask: B × NUM_ACTIONS (1 = legal). probs/value dürfen NULL sein. */
 void net_infer(Net *n, const float *x, const uint8_t *mask, int B, float *probs, float *value);
-
-/* --- Verlust und Gradient ------------------------------------------------------------------------------------- */
 
 typedef struct {
     const float *x;             /* B × in_dim */
@@ -133,8 +126,6 @@ typedef struct {
 NetOptim net_optim_default(void);
 /* Ein AdamW-Schritt aus net->grads. Gibt die Norm des Gradienten (vor dem Clipping) zurück. */
 double net_adamw_step(Net *n, const NetOptim *o);
-
-/* --- Modelldatei (.wznn) --------------------------------------------------------------------------------------- */
 
 /* Schreibt atomar (.tmp, dann umbenennen). with_opt = true hängt Adam-Momente an (Checkpoint). */
 bool net_save(const Net *n, const char *path, bool with_opt, char *err, size_t cap);

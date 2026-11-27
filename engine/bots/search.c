@@ -14,8 +14,6 @@
 #include "bots/netmodel.h"
 #include "bots/wertmodel.h"
 
-/* --- Parameter --------------------------------------------------------------------------------------------------- */
-
 SearchParams search_params_default(void) {
     SearchParams p;
     memset(&p, 0, sizeof p);
@@ -227,8 +225,6 @@ size_t search_describe(const SearchParams *p, char *buf, size_t cap) {
     return n < 0 ? 0 : (size_t)n;
 }
 
-/* --- Rollout ----------------------------------------------------------------------------------------------------- */
-
 /* Eigene Ansage in der Trumpfwahl (Dealer, Werwolf-Besitzer): Die Heuristik bietet für eine starke Farbhand zu niedrig (ihre Ansage
  * ist auf ihr eigenes Spiel abgestimmt, nicht auf das Maximum), sodass die Trumpfwahl die Farbe mit den meisten eigenen Stichen
  * abwertet (Rollout: Ansage 1, dann 2–3 Stiche). Deshalb bekommt jede Trumpfaktion eine feste eigene Ansage = die im Mittel über
@@ -262,10 +258,6 @@ static void rollout_stop(RoundState *s, Rng *rng, double eps, bool realistic_bid
 
 static void rollout(RoundState *s, Rng *rng, double eps, bool realistic_bids, int me, int fixed_bid) {
     rollout_stop(s, rng, eps, realistic_bids, me, fixed_bid, -1);
-}
-
-void search_playout(RoundState *s, Rng *rng, double eps, bool realistic_bids, int stop) {
-    rollout_stop(s, rng, eps, realistic_bids, -1, -1, stop);
 }
 
 /* Stichzahl des Betrachters, wenn er nach der Trumpfaktion mit der höchsten erlaubten Ansage alles auf Stiche spielt. */
@@ -318,8 +310,6 @@ static void prepare_pass_world(RoundState *w, int me) {
     w->pass_count = (uint8_t)(n - 1);
     w->current = (uint8_t)me;
 }
-
-/* --- Suche ------------------------------------------------------------------------------------------------------- */
 
 enum { BATCH_MAX = 64 };
 
@@ -460,7 +450,7 @@ static void finish_rank(SearchResult *res, const double *score) {
 bool search_decide(const SearchParams *P, const InfoState *is_in, SearchResult *res) {
     memset(res, 0, sizeof *res);
     InfoState v = *is_in;
-    if (v.phase == PHASE_JUGGLER_PASS) v.current = v.me;   /* Am Tisch ist die Reihenfolge der Weitergaben unbekannt */
+    if (v.phase == PHASE_JUGGLER_PASS) v.current = v.me;   /* die Reihenfolge der Weitergaben ist dem Betrachter unbekannt */
     Ctx C;
     memset(&C, 0, sizeof C);
     C.P = P;

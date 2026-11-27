@@ -5,8 +5,6 @@
 #include <stdio.h>
 #include <string.h>
 
-/* --- Hilfen ------------------------------------------------------------------ */
-
 static bool fail(char *why, size_t cap, const char *fmt, ...) {
     if (why && cap) {
         va_list ap;
@@ -103,8 +101,6 @@ int infostate_legal_own_actions(const InfoState *is, Action *out) {
     infostate_shadow(is, &s, is->me);
     return round_legal_actions(&s, out);
 }
-
-/* --- Aufbau ------------------------------------------------------------------ */
 
 static void start_bidding(InfoState *is) {
     is->phase = PHASE_BIDDING;
@@ -208,8 +204,6 @@ bool infostate_from_round(InfoState *is, const RoundState *s, int me) {
     return true;
 }
 
-/* --- Ereignisse: Sicht ------------------------------------------------------- */
-
 void event_view_for(const RoundEvent *ev, int me, RoundEvent *out) {
     *out = *ev;
     if (ev->phase == PHASE_JUGGLER_PASS && ev->action.type == ACT_PASS && ev->actor != me) {
@@ -226,8 +220,6 @@ void event_view_for(const RoundEvent *ev, int me, RoundEvent *out) {
         }
     }
 }
-
-/* --- Ereignisse: Prüfung ----------------------------------------------------- */
 
 /* Begründung, warum eine öffentliche Entscheidung (Ansage, Trumpf, Wolke) nicht erlaubt ist. */
 static bool reject_public(const InfoState *is, Action a, char *why, size_t cap) {
@@ -357,8 +349,6 @@ bool infostate_check_event(const InfoState *is, const RoundEvent *ev, char *why,
     default: return fail(why, why_cap, "Die Runde ist schon beendet.");
     }
 }
-
-/* --- Ereignisse: Anwenden ---------------------------------------------------- */
 
 static void advance_after_trick(InfoState *is) {
     bool jf = is->juggler_pending, cf = is->cloud_pending;
@@ -499,8 +489,6 @@ bool infostate_observe(InfoState *is, const RoundEvent *ev) {
     recompute_unknown(is);
     return true;
 }
-
-/* --- Prüfung gegen die Wahrheit ---------------------------------------------- */
 
 bool infostate_consistent_with(const InfoState *is, const RoundState *t) {
     int n = is->cfg.players, me = is->me;

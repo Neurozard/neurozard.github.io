@@ -10,8 +10,6 @@
 
 static const CardSet k_suit_mask[NUM_SUITS] = {SUIT_MASK(0), SUIT_MASK(1), SUIT_MASK(2), SUIT_MASK(3)};
 
-/* --- Konfiguration ----------------------------------------------------------- */
-
 RuleConfig rule_config_default(int players) {
     RuleConfig c;
     memset(&c, 0, sizeof c);
@@ -60,8 +58,6 @@ const char *phase_name(int phase) {
     return "?";
 }
 
-/* --- Kartenklassen im Stich -------------------------------------------------- */
-
 /* Wizard-artig für die Bedienpflicht (R-17): Wizard, Drache, Bombe, Gestaltwandler als Wizard. */
 static inline bool is_wizardlike(Card c, uint8_t var) {
     return card_is_wizard(c) || c == CARD_DRAGON || c == CARD_BOMB ||
@@ -90,8 +86,6 @@ static inline Card resolve_copy(CardSet hand, Card c) {
     if (card_is_jester(c)) return cs_first(hand & MASK_JESTERS);
     return cs_contains(hand, c) ? c : CARD_NONE;
 }
-
-/* --- Aufbau ------------------------------------------------------------------ */
 
 static void start_bidding(RoundState *s) {
     s->phase = PHASE_BIDDING;
@@ -198,8 +192,6 @@ SetupStatus round_init(RoundState *s, const RuleConfig *cfg, int round, int deal
     Card trump = k < m ? deck[k] : CARD_NONE;
     return round_setup(s, cfg, round, dealer, hands, trump);
 }
-
-/* --- Legale Aktionen --------------------------------------------------------- */
 
 static int legal_bids(const RoundState *s, Action *out) {
     int r = s->round, forbid = -1, k = 0;
@@ -311,8 +303,6 @@ bool round_is_legal(const RoundState *s, Action a) {
         if (action_equal(legal[i], a)) return true;
     return false;
 }
-
-/* --- Übergänge --------------------------------------------------------------- */
 
 static void advance_after_trick(RoundState *s);
 
@@ -504,8 +494,6 @@ void round_apply_ev(RoundState *s, Action a, RoundEvent *ev) {
         assert(!"round_apply in PHASE_ROUND_OVER");
     }
 }
-
-/* --- Wertung und Prüfung ----------------------------------------------------- */
 
 void round_scores(const RoundState *s, int *out) {
     for (int p = 0; p < s->cfg.players; p++) {
