@@ -91,8 +91,8 @@ export function zeichenDerOberflaeche() {
       .replace(/\/\*.*?\*\//gs, '')
       .replace(/(^|\s)\/\/.*$/gm, '')
       .replace(/\\u([0-9a-f]{4})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-    // Weiche Trennstellen und Darstellungswähler haben keine eigene Glyphe.
-    for (const z of inhalt.replace(/[­︎]/g, '')) if (z.codePointAt(0) > 126) text.add(z);
+    // Die weiche Trennstelle hat keine eigene Glyphe.
+    for (const z of inhalt.replaceAll('\u00ad', '')) if (z.codePointAt(0) > 126) text.add(z);
   }
   for (const z of sonderkarten) text.delete(z);
   return { text, sonderkarten, farben };

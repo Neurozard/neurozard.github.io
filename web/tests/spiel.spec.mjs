@@ -86,7 +86,7 @@ test('die Kurzregel steht nur in der Beschreibung der gewählten Karte', async (
         const knopf = page.locator(`.hand button.karte[data-karte="${name}"]:enabled`);
         if (!(await knopf.count())) continue;
         await expect(knopf.locator('.titel')).toHaveText(new RegExp(name.split('').join('\u00ad?')));
-        const aufKarte = (await knopf.textContent()).replaceAll('\u00ad', '').replace('\ufe0e', '');
+        const aufKarte = (await knopf.textContent()).replaceAll('\u00ad', '');
         expect(aufKarte).toMatch(new RegExp(`^.${name}$`));
         await knopf.click();
         const beschreibung = page.getByTestId('beschreibung');

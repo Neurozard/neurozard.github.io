@@ -9,15 +9,15 @@ export const FARBEN: Record<Farbe, { name: string; zeichen: string }> = {
   gruen: { name: 'Grün', zeichen: 'δ' },
 };
 
-// U+FE0E: als Textzeichen darstellen, nicht als farbiges Bildzeichen.
+// Nur Zeichen, die in der ausgelieferten Schrift stehen (Prüfung in tests/dist.spec.mjs).
 const SONDERKARTEN: Record<string, { zeichen: string; regel: string }> = {
-  Drache: { zeichen: '▲', regel: 'Gewinnt den Stich' },
-  Fee: { zeichen: '✦\ufe0e', regel: 'Schlägt den Drachen, sonst wie Narr' },
-  Bombe: { zeichen: '●', regel: 'Stich zählt für niemanden' },
-  Werwolf: { zeichen: '☾\ufe0e', regel: 'Tauscht gegen die Trumpfkarte' },
-  Jongleur: { zeichen: '∴', regel: 'Wert 7½, dann Karten weitergeben' },
-  Wolke: { zeichen: '≈', regel: 'Wert 9¾, Ansage ±1' },
-  Gestaltwandler: { zeichen: '⇄\ufe0e', regel: 'Zauberer oder Narr' },
+  Drache: { zeichen: '↑', regel: 'Gewinnt den Stich' },
+  Fee: { zeichen: '↓', regel: 'Schlägt den Drachen, sonst wie Narr' },
+  Bombe: { zeichen: '∅', regel: 'Stich zählt für niemanden' },
+  Werwolf: { zeichen: '⇨', regel: 'Tauscht gegen die Trumpfkarte' },
+  Jongleur: { zeichen: '∞', regel: 'Wert 7½, dann Karten weitergeben' },
+  Wolke: { zeichen: '±', regel: 'Wert 9¾, Ansage ±1' },
+  Gestaltwandler: { zeichen: '≈', regel: 'Zauberer oder Narr' },
 };
 
 // Weiche Trennstellen für schmale Karten.

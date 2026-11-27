@@ -121,8 +121,5 @@ test('die Sonderkarten-Symbole unterscheiden sich untereinander und von den Farb
 });
 
 test('die Sonderkarten-Symbole stehen in der Schrift', () => {
-  // Offen: Die jetzigen Zeichen fehlen in Fira Sans, die Auswahl steht aus. Sobald sie vorhanden sind, meldet Playwright
-  // diesen Test als unerwartet bestanden; dann entfällt die folgende Zeile.
-  test.fail();
   expect(fehlende(zeichenDerOberflaeche().sonderkarten)).toEqual([]);
 });
