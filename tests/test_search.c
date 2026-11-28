@@ -451,11 +451,11 @@ static bool decide_sliced(const SearchParams *p, const InfoState *is, bool hurry
 
 TEST(search_in_slices_is_bit_identical_with_a_fixed_number_of_worlds, "S-20") {
     /* Zufallsrunden mit 3–6 Spielern und höchstens 5 Karten (alle Entscheidungsarten, kurze Rollouts), 2000 Entscheidungen im vollen
-     * Umfang (make check, wasm/test.sh), 300 in make test: feste Weltzahl (Bündel zu 64, 2 Bündel), dazu Zeitbudget, das nie abläuft, mit Höchstzahl 32 (Bündel zu 8). Je
+     * Umfang (make check, wasm/test.sh), 60 in make test: feste Weltzahl (Bündel zu 64, 2 Bündel), dazu Zeitbudget, das nie abläuft, mit Höchstzahl 32 (Bündel zu 8). Je
      * Entscheidung Ziel, Ansage-Gewichtung, Racing, Rollout-Zufall und paired zufällig; beeilen darf bei fester Weltzahl nichts ändern.
      * Beeilen mit Zeitbudget = Suche mit der Untergrenze als Höchstzahl (dieselben Bündel). */
     SearchResult *a = malloc(sizeof *a), *b = malloc(sizeof *b);
-    int want = (int)test_n(2000, 300);
+    int want = (int)test_n(2000, 60);
     int decisions = 0, timed = 0, hurried = 0, differ = 0, slices_total = 0;
     long kinds[8] = {0};
     for (uint64_t g = 0; decisions < want; g++) {

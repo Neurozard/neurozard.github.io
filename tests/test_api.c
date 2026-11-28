@@ -273,7 +273,7 @@ static const char *sliced_bot_step(int zeit_ms, bool hurry, int *searched) {
 TEST(bot_moves_in_slices_equal_bot_step_with_a_fixed_number_of_worlds, "P-12") {
     load_test_models();
     /* Feste Weltzahl mit Prior und Wertnetz (Testmodelle): dieselbe Partie, ob am Stück, in Scheiben oder in Scheiben mit beeilen. */
-    int games = (int)test_n(24, 4), searched = 0, mismatch = 0;
+    int games = (int)test_n(24, 2), searched = 0, mismatch = 0;
     for (int g = 0; g < games; g++) {
         char cfg[200];
         snprintf(cfg, sizeof cfg, "{\"spieler\":%d,\"mensch\":%d,\"seed\":%d,\"stufen\":\"such:samples=%d,threads=1\"}", 3 + g % 4, g % 3,
@@ -409,8 +409,8 @@ static void roundtrip_config(int g, char *cfg, size_t cap) {
 
 TEST(export_and_import_continue_the_game_exactly, "P-11") {
     load_test_models();
-    /* 500 Partien im vollen Umfang (make check, wasm/test.sh), 60 in make test: im Debug-Build mit ASan dauern 500 rund 2 min. */
-    int games = (int)test_n(500, 60);
+    /* 500 Partien im vollen Umfang (make check, wasm/test.sh), 16 in make test: im Debug-Build mit ASan dauern 500 rund 2 min. */
+    int games = (int)test_n(500, 16);
     int mid_trick = 0, special = 0, bots_to_move = 0, human_to_move = 0, at_start = 0, mismatch = 0;
     long total_actions = 0;
     for (int g = 0; g < games; g++) {
@@ -661,7 +661,8 @@ static int list_field(const char *json, const char *key, int *out) {
  * Stich bei Treffer, sonst −10 je Stich daneben). Nach jedem Schritt muss api_state dasselbe sagen, die Rundenabrechnung ebenso. */
 TEST(state_and_round_results_match_the_events, "P-03/P-07") {
     long tricks = 0, bombs = 0, last_tricks = 0, rounds = 0, zero_bids = 0, open_bids = 0, mismatches = 0;
-    for (int g = 0; g < 200; g++) {
+    int games = (int)test_n(200, 80);   /* durch 4 teilbar: je Spielerzahl gleich viele */
+    for (int g = 0; g < games; g++) {
         int n = 3 + g % 4;
         char cfg[120];
         snprintf(cfg, sizeof cfg, "{\"spieler\":%d,\"seed\":%d,\"stufen\":\"leicht\"}", n, 9000 + g);
@@ -731,9 +732,9 @@ TEST(state_and_round_results_match_the_events, "P-03/P-07") {
     }
     CHECK_EQ_INT(mismatches, 0);
     CHECK(tricks > 0 && bombs > 0 && zero_bids > 0 && open_bids > 0);
-    CHECK_EQ_INT(rounds, 200 / 4 * (20 + 15 + 12 + 10));
+    CHECK_EQ_INT(rounds, games / 4 * (20 + 15 + 12 + 10));
     CHECK(last_tricks == rounds);
-    printf("    200 Partien, %ld Runden, %ld Stiche (%ld mit Bombe): %ld Abweichungen\n", rounds, tricks, bombs, mismatches);
+    printf("    %d Partien, %ld Runden, %ld Stiche (%ld mit Bombe): %ld Abweichungen\n", games, rounds, tricks, bombs, mismatches);
 }
 
 int main(void) {

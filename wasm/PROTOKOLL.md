@@ -190,7 +190,9 @@ Untergrenze beim Druck auf „Weiter“ längst erreicht (der Worker rechnet dan
 
 Gemessen im Browser (`web/tests/weiter.spec.mjs`, Chromium headless, 360 × 800, Stufe schwer, Klick 100 ms nach dem Start der
 Suche, je 50 Messungen): vom Klick bis zur Anzeige des Bot-Zugs (erstes Bild nach der Änderung) Tempo langsam Median 31,3 ms,
-p95 31,9 ms; Tempo normal Median 31,4 ms, p95 32,0 ms. Im Worker nach dem Eintreffen von `beeilen` Median 0,1 ms.
+p95 31,9 ms; Tempo normal Median 31,4 ms, p95 32,0 ms. Im Worker nach dem Eintreffen von `beeilen` Median 0,1 ms. Ungünstigster
+Fall, Klick im selben Moment, in dem der `botStep` an den Worker geht (`beeilen` kommt vor der ersten Scheibe an, die Untergrenze
+wird erst noch gerechnet), Tempo normal: Median 13,1 ms, p95 21,9 ms; im Worker Median 1,8 ms, p95 9,2 ms.
 
 Spielstärke (`vergleich staerke`, nativ, 4 Spieler, Stufe schwer mit 100 ms und 1 Thread auf allen Sitzen; 200 Seeds je zweimal,
 erst die geraden, dann die ungeraden Sitze mit der neuen Variante; Punktdifferenz neu − alt je Partie, 95-%-Intervall über die
@@ -265,17 +267,18 @@ Anzeigename „Such 500ms +Wert(S) +Prior“ in `state.teilnehmer` nennt das Min
 `state` (gegen die Wahrheit geprüft, nach jedem Schritt ganzer Partien), P-04 legale Aktionen und gesperrte Ansage, P-05 Stufen mit
 Netz brauchen Modelle, P-06 komplette Partien, gleiche Partie bei gleichem Seed, P-07 Ereignisliste, P-08 SHA-256, P-11 Spielstand:
 500 Partien (3–6 Spieler, feste Seeds, Bots mit fester Weltenzahl) an zufälliger Stelle exportiert und importiert, Zustands-Prüfsumme
-(`api_zustand_pruefsumme`, nur für Tests) vorher gleich nachher und gleicher Endzustand wie ohne Unterbrechung (`make test` 60
+(`api_zustand_pruefsumme`, nur für Tests) vorher gleich nachher und gleicher Endzustand wie ohne Unterbrechung (`make test` 16
 Partien, `make check` und `wasm/test.sh` 500); manipulierte Stände (illegale Aktion, falsches Preset und Format, jeder abgeschnittene
 Anfang) werden abgelehnt, ohne die laufende Partie zu ändern.
-Ansagen, Stiche und Punkte in `state` gegen die Ereignisse und die Rundenabrechnung: 200 Partien (3–6 Spieler, feste Seeds), nach
+Ansagen, Stiche und Punkte in `state` gegen die Ereignisse und die Rundenabrechnung: 200 Partien (`make test` 80; 3–6 Spieler, feste Seeds), nach
 jedem Schritt; Punkte unabhängig nach der Regel nachgerechnet.
 P-12 Suche in Scheiben: Partien mit fester Weltzahl, Prior und Wertnetz (Testmodelle) dreimal, mit `api_bot_step`, in Scheiben zu
 1 ms und in Scheiben mit `beeilen`: dieselbe Zustands-Prüfsumme; `beeilen` mit Zeitbudget beendet die Suche früh; Fehlercodes;
 `api_new_game` verwirft eine laufende Suche. `tests/test_search.c` S-20: dieselbe Suche am Stück und in kürzesten Scheiben
-bitgleich (alle Felder außer den Zeiten) über 2000 Entscheidungen aller Arten (`make check`, `wasm/test.sh`; 300 in `make test`),
+bitgleich (alle Felder außer den Zeiten) über 2000 Entscheidungen aller Arten (`make check`, `wasm/test.sh`; 60 in `make test`),
 mit fester Weltzahl und mit nie ablaufendem Zeitbudget; beeilen mit Zeitbudget gleich einer Suche mit der Untergrenze als
 Höchstzahl.
-`web/tests/weiter.spec.mjs`: „Weiter“ während der Suche, Tempo langsam und normal, je 50 Messungen vom Klick bis zur Anzeige.
+`web/tests/weiter.spec.mjs`: „Weiter“ während der Suche, Tempo langsam und normal (Klick nach 100 ms) und Klick sofort beim Start
+der Suche, je 50 Messungen vom Klick bis zur Anzeige.
 `wasm/test_worker.mjs`: P-09 Worker unter Node (Prüfsumme, unbekanntes Preset, komplette Partie gegen fünf Bots, Spielstand
 über `export`/`import`).
