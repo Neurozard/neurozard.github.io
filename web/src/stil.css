@@ -211,6 +211,7 @@ button.stapel { display: flex; justify-content: center; align-items: center; pad
 
 .meldung { grid-area: meldung; display: flex; flex-direction: column; justify-content: center; min-height: 0; overflow: hidden; font-size: 14px; line-height: 1.3; }
 .meldung p { margin: 0; }
+.regellink { font-weight: 700; white-space: nowrap; }
 .handeln { grid-area: handeln; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; min-height: 0; overflow: hidden; }
 .handeln p { margin: 0; }
 .zeile { min-height: 20px; font-size: 14px; line-height: 1.3; }
@@ -446,6 +447,13 @@ dialog::backdrop { background: rgb(53 43 37 / 0.7); }
 .text h3:first-child { margin-top: 0; }
 .text li { margin-bottom: 4px; }
 .text a { display: inline-block; min-width: 44px; padding: 11px 0; }
+/* Sprungmarken oben in den Regeln; die Abschnitte landen unter dem festen Kopf. */
+.text .inhaltsverzeichnis { display: block; margin: 0 0 8px; padding: 2px 12px; border: 1px solid var(--schatten); border-radius: 8px; }
+.text .inhaltsverzeichnis ul { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 0; padding: 0; list-style: none; }
+.text .inhaltsverzeichnis li { margin: 0; }
+.text .inhaltsverzeichnis p { margin: 0; border-top: 1px solid var(--schatten); font-weight: 700; }
+.text h3[id] { scroll-margin-top: 72px; }
+.text h3[id]:focus { outline: none; }
 
 /* Niedrige Fenster hochkant (Browserleisten): der Block rückt zusammen. */
 @media (orientation: portrait) and (max-height: 740px) {

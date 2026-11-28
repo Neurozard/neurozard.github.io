@@ -5,8 +5,29 @@ const HINWEIS = readFileSync(new URL('../../HINWEIS.md', import.meta.url), 'utf-
 
 const DIAGRAMME = { lernkurve: 2, wertnetz: 1, tuersteher: 4, liga: 4, ansagen: 8 };
 
+const INHALT = ['Die drei Stufen', 'Begriffe', 'Was gemessen wurde', 'Lernkurve des Policy-Netzes', 'Wertnetz', 'Türsteher', 'Liga',
+  'Ansagegenauigkeit'];
+
 async function pruefeSeite(page) {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Wie die KI gelernt hat');
+  // Inhaltsverzeichnis oben: jeder Eintrag führt zu seiner Überschrift.
+  const inhalt = page.getByRole('navigation', { name: 'Inhalt' });
+  await expect(inhalt.getByRole('link')).toHaveText(INHALT);
+  for (const link of await inhalt.getByRole('link').all()) {
+    const ziel = (await link.getAttribute('href')).slice(1);
+    await expect(page.locator(`h2[id="${ziel}"]`)).toHaveText(await link.textContent());
+  }
+  await inhalt.getByRole('link', { name: 'Liga' }).click();
+  await expect(page).toHaveURL(/#liga$/);
+  await expect.poll(() => page.locator('#liga').evaluate((e) => Math.round(e.getBoundingClientRect().top))).toBeLessThan(20);
+  // Begriffe eingeklappt; ein Tipp auf den Begriff zeigt die Erklärung.
+  const begriffe = page.locator('.begriffe details');
+  await expect(begriffe).toHaveCount(5);
+  for (const d of await begriffe.all()) {
+    await expect(d.locator('p')).toBeHidden();
+    await d.locator('summary').click();
+    await expect(d.locator('p')).toBeVisible();
+  }
   for (const [name, anzahl] of Object.entries(DIAGRAMME)) {
     const figur = page.getByTestId(`diagramm-${name}`);
     await expect(figur.locator('svg.diagramm')).toHaveCount(anzahl);

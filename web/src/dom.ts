@@ -2,7 +2,7 @@ type Kind = Node | string | null | undefined | false;
 
 interface Eigenschaften {
   class?: string;
-  onclick?: () => void;
+  onclick?: (e: MouseEvent) => void;
   disabled?: boolean;
   [attribut: string]: unknown;
 }
@@ -11,7 +11,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, eig: Eigenschaf
   const el = document.createElement(tag);
   for (const [name, wert] of Object.entries(eig)) {
     if (wert === undefined || wert === null || wert === false) continue;
-    if (name === 'onclick') el.addEventListener('click', wert as () => void);
+    if (name === 'onclick') el.addEventListener('click', wert as EventListener);
     else el.setAttribute(name, wert === true ? '' : String(wert));
   }
   for (const k of kinder) if (k !== null && k !== undefined && k !== false) el.append(k);

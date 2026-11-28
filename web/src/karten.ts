@@ -71,6 +71,11 @@ export function kurzregel(k: Karte): string {
   return SONDERKARTEN[k.name]?.regel ?? '';
 }
 
+// Titel des Regelabschnitts zur Karte: Sonderkarten haben einen eigenen, alle anderen stehen unter „Wer den Stich gewinnt“.
+export function regelAbschnitt(k: Karte): string {
+  return SONDERKARTEN[k.name] ? k.name : 'Wer den Stich gewinnt';
+}
+
 // Jede offene Karte lässt sich antippen; dies ist ihr Text.
 export function regelText(k: Karte): string {
   const z = zahl(k);

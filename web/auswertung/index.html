@@ -20,7 +20,21 @@
 <h1>Wie die KI gelernt hat</h1>
 <p class="hinweis">Auswertung · Stand: spezialist-v1 (Policy-Netz gen007, Wertnetz wert006), 27. November 2026</p>
 
-<h2>Die drei Stufen</h2>
+<nav class="inhaltsverzeichnis" aria-label="Inhalt">
+<h2 id="inhalt">Inhalt</h2>
+<ol>
+<li><a href="#stufen">Die drei Stufen</a></li>
+<li><a href="#begriffe">Begriffe</a></li>
+<li><a href="#messung">Was gemessen wurde</a></li>
+<li><a href="#lernkurve">Lernkurve des Policy-Netzes</a></li>
+<li><a href="#wertnetz">Wertnetz</a></li>
+<li><a href="#tuersteher">Türsteher</a></li>
+<li><a href="#liga">Liga</a></li>
+<li><a href="#ansagen">Ansagegenauigkeit</a></li>
+</ol>
+</nav>
+
+<h2 id="stufen">Die drei Stufen</h2>
 <dl>
 <dt>Lehrling – leicht</dt>
 <dd>Die Heuristik: feste Faustregeln, ohne neuronales Netz.</dd>
@@ -30,41 +44,52 @@
 <dd>Suche über Welten, bei der das Policy-Netz die Kandidaten vorauswählt und das Wertnetz beim Kartenspiel Stellungen bewertet. Je nach Tempo rechnet der Bot 0,5 bis 1,5 Sekunden je Zug.</dd>
 </dl>
 
-<h2>Begriffe</h2>
-<dl>
-<dt>Suche über Welten</dt>
-<dd>Ein Spieler kennt die Karten der anderen nicht. Die Suche verteilt die unbekannten Karten viele Male so, dass es zu allem bisher Gesehenen passt. Jede solche Verteilung ist eine „Welt“. In jeder Welt probiert sie die möglichen Aktionen durch, spielt weiter und wählt am Ende die Aktion mit dem besten Durchschnitt.</dd>
-<dt>Policy-Netz</dt>
-<dd>Ein neuronales Netz, das nur sieht, was ein Spieler sehen darf, und jeder erlaubten Aktion eine Wahrscheinlichkeit gibt. Es lernt aus den Bewertungen der Suche.</dd>
-<dt>Wertnetz</dt>
-<dd>Ein zweites Netz, das schätzt, wie viele Punkte ein Spieler in der laufenden Runde bekommt. Es sieht dabei alle Hände. Das geht in der Suche, weil jede Welt alle Karten festlegt; so muss nicht jede Welt bis zum Rundenende gespielt werden.</dd>
-<dt>Generation</dt>
-<dd>Ein Trainingsdurchgang: Die Engine spielt viele Partien, meist gegen sich selbst. Mit den Daten der letzten Durchgänge und eines Anfangsbestands werden beide Netze weitertrainiert. gen001 und gen002 entstanden vor diesem Ablauf aus einem festen Bestand von Partien der Suche.</dd>
-<dt>Türsteher</dt>
-<dd>Die Prüfung am Ende einer Generation. Drei Paarungen aus Policy-Netz und Wertnetz (neu/neu, neu/alt, alt/neu) spielen gegen die bisherige Engine, mit gleicher Rechenzeit und denselben Kartenverteilungen auf getauschten Plätzen. Zulässig war eine Paarung, wenn die Summe der Punktdifferenzen über 3 bis 6 Spieler positiv war und bei keiner Spielerzahl das ganze 95-%-Intervall unter null lag. Die zulässige Paarung mit der größten Summe wurde übernommen. Ein Netz kann also übernommen werden, während das andere aus derselben Generation verworfen wird.</dd>
-</dl>
+<h2 id="begriffe">Begriffe</h2>
+<p>Zum Aufklappen auf einen Begriff tippen.</p>
+<div class="begriffe">
+<details>
+<summary>Suche über Welten</summary>
+<p>Ein Spieler kennt die Karten der anderen nicht. Die Suche verteilt die unbekannten Karten viele Male so, dass es zu allem bisher Gesehenen passt. Jede solche Verteilung ist eine „Welt“. In jeder Welt probiert sie die möglichen Aktionen durch, spielt weiter und wählt am Ende die Aktion mit dem besten Durchschnitt.</p>
+</details>
+<details>
+<summary>Policy-Netz</summary>
+<p>Ein neuronales Netz, das nur sieht, was ein Spieler sehen darf, und jeder erlaubten Aktion eine Wahrscheinlichkeit gibt. Es lernt aus den Bewertungen der Suche.</p>
+</details>
+<details>
+<summary>Wertnetz</summary>
+<p>Ein zweites Netz, das schätzt, wie viele Punkte ein Spieler in der laufenden Runde bekommt. Es sieht dabei alle Hände. Das geht in der Suche, weil jede Welt alle Karten festlegt; so muss nicht jede Welt bis zum Rundenende gespielt werden.</p>
+</details>
+<details>
+<summary>Generation</summary>
+<p>Ein Trainingsdurchgang: Die Engine spielt viele Partien, meist gegen sich selbst. Mit den Daten der letzten Durchgänge und eines Anfangsbestands werden beide Netze weitertrainiert. gen001 und gen002 entstanden vor diesem Ablauf aus einem festen Bestand von Partien der Suche.</p>
+</details>
+<details>
+<summary>Türsteher</summary>
+<p>Die Prüfung am Ende einer Generation. Drei Paarungen aus Policy-Netz und Wertnetz (neu/neu, neu/alt, alt/neu) spielen gegen die bisherige Engine, mit gleicher Rechenzeit und denselben Kartenverteilungen auf getauschten Plätzen. Zulässig war eine Paarung, wenn die Summe der Punktdifferenzen über 3 bis 6 Spieler positiv war und bei keiner Spielerzahl das ganze 95-%-Intervall unter null lag. Die zulässige Paarung mit der größten Summe wurde übernommen. Ein Netz kann also übernommen werden, während das andere aus derselben Generation verworfen wird.</p>
+</details>
+</div>
 
-<h2>Was gemessen wurde</h2>
+<h2 id="messung">Was gemessen wurde</h2>
 <p>Alle Zahlen stammen aus dem Training auf einem einzelnen Rechner, mit Computergegnern. Beim Türsteher rechnete die Engine nur 28 bis 42 Millisekunden je Entscheidung, also viel kürzer als Neurozard (schwer) im Browser. Gegen Menschen wurde nicht gemessen. Die Intervalle sind 95-%-Intervalle; schließt ein Intervall die Null ein, ist der Unterschied mit dieser Messung nicht gesichert.</p>
 
-<h2>Lernkurve des Policy-Netzes</h2>
+<h2 id="lernkurve">Lernkurve des Policy-Netzes</h2>
 <p>Gemessen auf Daten, die beim Training zurückgehalten wurden. Top-1 ist der Anteil der Entscheidungen, bei denen die erste Wahl des Netzes mit der ersten Wahl der Suche übereinstimmt. Die Validierungsdaten wechseln mit dem Datenbestand des Trainings, die Werte sind deshalb nur eingeschränkt vergleichbar.</p>
 <!--diagramm:lernkurve-->
 
-<h2>Wertnetz</h2>
+<h2 id="wertnetz">Wertnetz</h2>
 <p>Wie weit die geschätzten Rundenpunkte von den erzielten abweichen, ebenfalls auf zurückgehaltenen Daten der jeweiligen Generation.</p>
 <!--diagramm:wertnetz-->
 
-<h2>Türsteher</h2>
+<h2 id="tuersteher">Türsteher</h2>
 <p>Punkte pro Runde der neuen Paarung minus die der bisherigen Engine, je Spielerzahl. Über null heißt: Die neue Paarung holte mehr Punkte. Je Generation und Spielerzahl wurden 32 oder 40 Kartenverteilungen gespielt.</p>
 <!--diagramm:tuersteher-->
 <p>Nach der später verschärften Regel (Summe mindestens 1,0) wäre wert006 nicht übernommen worden; eine Nachmessung steht aus.</p>
 
-<h2>Liga</h2>
+<h2 id="liga">Liga</h2>
 <p>Nach jeder Generation spielt die dann aktuelle Engine auf einem Platz gegen ein gleichbleibendes Feld: die Heuristik oder eine Suche mit 400 Welten ohne Netze. Gezeigt sind die Punkte pro Runde der Engine minus die des Felds, bei 16 oder 20 Kartenverteilungen. Die Engine rechnet dabei so kurz wie beim Türsteher. Die Liga entscheidet nichts über die Übernahme.</p>
 <!--diagramm:liga-->
 
-<h2>Ansagegenauigkeit</h2>
+<h2 id="ansagen">Ansagegenauigkeit</h2>
 <p>Anteil der Runden, in denen die Ansage genau getroffen wurde, aus denselben Ligaspielen.</p>
 <!--diagramm:ansagen-->
 

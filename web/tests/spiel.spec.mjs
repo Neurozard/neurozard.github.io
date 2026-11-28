@@ -162,6 +162,82 @@ test('Regeln, Info und Datenschutz', async ({ page }) => {
   await expect(page.getByTestId('seite')).toHaveCount(0);
 });
 
+// Die Überschrift steht im Dialog sichtbar unter dem festen Kopf.
+async function pruefeImBlick(page, titel) {
+  const dialog = page.getByTestId('seite');
+  const ueberschrift = dialog.getByRole('heading', { level: 3, name: titel, exact: true });
+  await expect(ueberschrift).toBeVisible();
+  await expect.poll(async () => {
+    const kopf = await dialog.locator('.seitenkopf').boundingBox();
+    const rahmen = await dialog.boundingBox();
+    const u = await ueberschrift.boundingBox();
+    return u.y >= kopf.y + kopf.height - 1 && u.y + u.height <= rahmen.y + rahmen.height;
+  }).toBe(true);
+}
+
+test('Regeln: Inhaltsverzeichnis und Sprung zu jedem Abschnitt', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('seite-regeln').click();
+  const inhalt = page.getByTestId('regel-inhalt');
+  await expect(inhalt).toBeVisible();
+  const titel = await inhalt.getByRole('link').allTextContents();
+  expect(titel).toEqual(['Ziel', 'Karten', 'Runden', 'Trumpf', 'Ansage', 'Hausregel', 'Ausspielen', 'Wer den Stich gewinnt', 'Punkte',
+    'Sonderkarten', 'Drache', 'Fee', 'Bombe', 'Werwolf', 'Jongleur', 'Wolke', 'Gestaltwandler']);
+  for (const t of ['Gestaltwandler', 'Hausregel', 'Drache']) {
+    await page.getByTestId('seite').locator('.seitenkopf').evaluate((k) => k.parentElement.scrollTo(0, 0));
+    await inhalt.getByRole('link', { name: t, exact: true }).click();
+    await pruefeImBlick(page, t);
+  }
+  // Die Adresse bleibt ohne Marke: Ein Neuladen zeigt wieder den Start.
+  await expect(page).toHaveURL('/');
+  for (const link of await inhalt.getByRole('link').all()) {
+    const { width, height } = await link.boundingBox();
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(43.5);
+  }
+});
+
+const SONDER = ['Drache', 'Fee', 'Bombe', 'Werwolf', 'Jongleur', 'Wolke', 'Gestaltwandler'];
+const abschnittZu = (name) => SONDER.find((s) => name.startsWith(s)) ?? 'Wer den Stich gewinnt';
+
+test('aus Kartenfenster und Kurzregel direkt zum Abschnitt der Regeln', async ({ page }) => {
+  await starte(page, { adresse: '/?seed=1&pause=0', stufe: 'leicht' });
+  // Kartenfenster: die aufgedeckte Karte antippen.
+  const aufgedeckt = page.locator('[data-fokus=aufgedeckt]');
+  await expect(aufgedeckt).toBeVisible();
+  const trumpfkarte = (await aufgedeckt.getAttribute('aria-label')).replace(/^Aufgedeckt: /, '').replace(/,.*$/, '');
+  await aufgedeckt.click();
+  const fenster = page.getByTestId('kartenregel');
+  await expect(fenster.getByTestId('regellink')).toHaveText(`Zur Regel: ${abschnittZu(trumpfkarte)}`);
+  await fenster.getByTestId('regellink').click();
+  await expect(fenster).toHaveCount(0);
+  await pruefeImBlick(page, abschnittZu(trumpfkarte));
+  await page.getByTestId('schliessen').click();
+  // Kurzregel: im Kartenspiel eine spielbare Karte der Hand markieren.
+  for (;;) {
+    const art = await page.locator('[data-testid="spielen"], [data-testid="ansage"], [data-testid="dialog"]').first()
+      .getAttribute('data-testid');
+    if (art === 'spielen') break;
+    if (art === 'ansage') {
+      await page.locator('.zahlen button:not(.haupt):enabled').first().click();
+      await page.getByTestId('ansagen').click();
+    } else {
+      await page.getByTestId('option').first().click();
+      if (await page.getByTestId('bestaetigen').count()) await page.getByTestId('bestaetigen').click();
+    }
+  }
+  const karte = page.locator('.hand button.karte:not(.gedimmt)').first();
+  const name = await karte.getAttribute('aria-label');
+  await karte.click();
+  const link = page.getByTestId('beschreibung').getByTestId('regellink');
+  await expect(link).toHaveText('Regel ›');
+  await link.click();
+  await pruefeImBlick(page, abschnittZu(name));
+  await page.getByTestId('schliessen').click();
+  await expect(page.getByTestId('seite')).toHaveCount(0);
+  // Die Markierung bleibt; gespielt wird erst mit „spielen“.
+  await expect(page.getByTestId('spielen')).toBeVisible();
+});
+
 test('Einstellungen bleiben beim Neuladen erhalten', async ({ page }) => {
   await page.goto('/');
   await page.locator('input[name=spieler][value="6"]').check({ force: true });

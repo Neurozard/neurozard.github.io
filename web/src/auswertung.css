@@ -46,6 +46,14 @@ figcaption { margin: 10px 0 4px; font-size: 14px; }
 .marke { fill: var(--farbe); stroke: var(--farbe); stroke-width: 2; }
 .marke.hohl { fill: var(--blatt); }
 
+.inhaltsverzeichnis { display: block; margin: 14px 0 0; padding: 8px 12px 10px; border: 1px solid var(--schatten); border-radius: 8px; }
+.inhaltsverzeichnis h2 { margin: 0; font-size: 17px; }
+.inhaltsverzeichnis ol { display: flex; flex-wrap: wrap; gap: 0 18px; margin: 0; padding: 0; list-style: none; }
+.auswertung h2[id] { scroll-margin-top: 8px; }
+.begriffe details { border-top: 1px solid var(--schatten); }
+.begriffe details:last-child { border-bottom: 1px solid var(--schatten); }
+.begriffe details p { margin: 0 0 10px; }
+
 summary { min-height: 44px; padding: 11px 0; font-weight: 700; cursor: pointer; }
 .rollbar { overflow-x: auto; }
 .rollbar table { font-size: 13px; }

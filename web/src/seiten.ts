@@ -13,12 +13,52 @@ interface Seite {
 }
 
 const p = (...teile: (Node | string)[]) => h('p', {}, ...teile);
-const abschnitt = (titel: string, ...texte: string[]) => [h('h3', {}, titel), ...texte.map((t) => p(t))];
+
+// Anker eines Regelabschnitts: „Wer den Stich gewinnt“ → regel-wer-den-stich-gewinnt.
+export function regelAnker(titel: string): string {
+  const wort = titel.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
+  return `regel-${wort.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+}
+
+const ueberschrift = (titel: string) => h('h3', { id: regelAnker(titel) }, titel);
+const abschnitt = (titel: string, ...texte: string[]) => [ueberschrift(titel), ...texte.map((t) => p(t))];
+
+const GRUNDREGELN = ['Ziel', 'Karten', 'Runden', 'Trumpf', 'Ansage', 'Hausregel', 'Ausspielen', 'Wer den Stich gewinnt', 'Punkte'];
+export const SONDERKARTEN_TITEL = ['Drache', 'Fee', 'Bombe', 'Werwolf', 'Jongleur', 'Wolke', 'Gestaltwandler'];
+
+// Sprung zu einem Abschnitt innerhalb des Dialogs; die Adresse bleibt, wie sie ist.
+function sprung(titel: string): HTMLElement {
+  const anker = regelAnker(titel);
+  return h('a', {
+    href: `#${anker}`,
+    onclick: (e: MouseEvent) => {
+      e.preventDefault();
+      springe(anker);
+    },
+  }, titel);
+}
+
+function springe(anker: string): void {
+  const ziel = document.getElementById(anker);
+  ziel?.scrollIntoView({ block: 'start' });
+  // Für Tastatur und Vorleseprogramme: der Fokus wandert mit.
+  ziel?.setAttribute('tabindex', '-1');
+  ziel?.focus({ preventScroll: true });
+}
+
+function inhaltsverzeichnis(): HTMLElement {
+  const liste2 = (titel: string[]) => h('ul', {}, ...titel.map((t) => h('li', {}, sprung(t))));
+  return h('nav', { class: 'inhaltsverzeichnis', 'aria-label': 'Inhalt der Regeln', 'data-testid': 'regel-inhalt' },
+    liste2(GRUNDREGELN),
+    h('p', {}, sprung('Sonderkarten')),
+    liste2(SONDERKARTEN_TITEL));
+}
 const liste = (...punkte: string[]) => h('ul', {}, ...punkte.map((t) => h('li', {}, t)));
 const aussen = (url: string, text: string) => h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, text);
 
 function regeln(): HTMLElement[] {
   return [
+    inhaltsverzeichnis(),
     ...abschnitt('Ziel',
       'Vor jeder Runde sagt jeder an, wie viele Stiche er holen wird. Punkte gibt es vor allem dafür, genau diese Zahl zu treffen. Wer nach der letzten Runde die meisten Punkte hat, gewinnt; bei Gleichstand gibt es mehrere Sieger.'),
     ...abschnitt('Karten',
@@ -53,7 +93,7 @@ function regeln(): HTMLElement[] {
     ].map((t) => h('li', {}, t))),
     ...abschnitt('Punkte',
       'Wer seine Ansage genau trifft, bekommt 20 Punkte und dazu 10 je Stich. Wer daneben liegt, verliert 10 Punkte je Stich Abweichung, nach oben wie nach unten.'),
-    h('h3', {}, 'Sonderkarten'),
+    ueberschrift('Sonderkarten'),
     p('Sonderkarten dürfen immer gespielt werden, auch wenn man bedienen könnte.'),
     ...abschnitt('Drache', 'Er ist stärker als jeder Zauberer und jede Zahlenkarte. Nur die Fee im selben Stich schlägt ihn.'),
     ...abschnitt('Fee', 'Liegt der Drache im selben Stich, gewinnt sie. Ohne ihn zählt sie wie ein Narr. Als aufgedeckte Karte bedeutet sie: kein Trumpf.'),
@@ -98,7 +138,8 @@ export const SEITEN: Seite[] = [
 ];
 
 // Als Dialog über dem aktuellen Bildschirm, damit eine laufende Partie erhalten bleibt.
-export function oeffneSeite(seite: Seite): void {
+// `ziel`: Anker eines Abschnitts (regelAnker), zu dem der Dialog gleich springt.
+export function oeffneSeite(seite: Seite, ziel?: string): void {
   const dialog = h('dialog', { class: 'seite', 'aria-label': seite.titel, 'data-testid': 'seite' });
   dialog.append(
     h('div', { class: 'seitenkopf' }, h('h2', {}, seite.titel),
@@ -108,4 +149,10 @@ export function oeffneSeite(seite: Seite): void {
   document.body.append(dialog);
   dialog.showModal();
   dialog.scrollTop = 0;
+  if (ziel) springe(ziel);
+}
+
+// Regeln öffnen, gleich beim Abschnitt mit diesem Titel.
+export function oeffneRegeln(titel: string): void {
+  oeffneSeite(SEITEN.find((s) => s.id === 'regeln')!, regelAnker(titel));
 }

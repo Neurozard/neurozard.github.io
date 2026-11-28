@@ -5,9 +5,11 @@ import type { Engine } from './engine';
 import { CHARAKTER, gegnerName } from './einstellungen';
 import { oeffneFenster } from './fenster';
 import {
-  FARBEN, gruppen, karte, kartenKnopf, kartenObjekt, kartenText, kurzregel, regelText, ruecken, trumpfText, trumpfZeichen,
+  FARBEN, gruppen, karte, kartenKnopf, kartenObjekt, kartenText, kurzregel, regelAbschnitt, regelText, ruecken, trumpfText,
+  trumpfZeichen,
 } from './karten';
 import type { Aktion, Antwort, Ereignis, Export, Karte, Legal, Rundenende, Stand, Zug, Zustand } from './protokoll';
+import { oeffneRegeln, regelAnker } from './seiten';
 import * as spielstand from './spielstand';
 
 const TITEL: Record<string, string> = {
@@ -895,15 +897,29 @@ function ordne(teile: Karte[][], breite: number, hoehe: number, hoechste = HOECH
   return { reihen, breite: Math.max(KLEINSTE, Math.floor(Math.min(breiteste, Math.max(60, hoch * 0.8)))), hoehe: hoch };
 }
 
+// Link zum Abschnitt der Regeln; `vorher` schließt etwa das Kartenfenster.
+function regelLink(k: Karte, text: string, vorher?: () => void): HTMLElement {
+  const titel = regelAbschnitt(k);
+  return h('a', {
+    href: `#${regelAnker(titel)}`, class: 'regellink', 'data-testid': 'regellink',
+    onclick: (e: MouseEvent) => {
+      e.preventDefault();
+      vorher?.();
+      oeffneRegeln(titel);
+    },
+  }, text);
+}
+
 function zeigeRegel(k: Karte): void {
-  oeffneFenster(k.name, 'kartenregel', () => [
+  oeffneFenster(k.name, 'kartenregel', (zu) => [
     h('div', { class: 'regelkarte' }, karte(k), h('p', {}, `${regelText(k)}.`)),
+    h('p', {}, regelLink(k, `Zur Regel: ${regelAbschnitt(k)}`, zu)),
   ]);
 }
 
 function beschreibung(k: Karte): HTMLElement {
   return h('p', { class: 'beschreibung', 'data-testid': 'beschreibung' },
-    h('strong', {}, k.name), ' – ', h('span', {}, regelText(k)));
+    h('strong', {}, k.name), ' – ', h('span', {}, regelText(k)), ' ', regelLink(k, 'Regel ›'));
 }
 
 function waehltKarten(d: Auswahl): boolean {
