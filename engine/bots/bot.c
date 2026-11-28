@@ -34,16 +34,48 @@ static Action choose_oracle(const Bot *self, const RoundState *truth, const Info
     return heuristic_choose_oracle((const HeuParams *)self->ctx, truth, is);
 }
 
-static Action choose_search(Bot *self, const InfoState *is, Rng *rng) {
-    SearchParams p = self->sp;
+/* Parameter der Suche für diese Entscheidung; false: diese Entscheidung trifft die Heuristik. */
+static bool search_prepare(const Bot *self, const InfoState *is, Rng *rng, SearchParams *p) {
+    *p = self->sp;
     int need = is->phase == PHASE_BIDDING ? SEARCH_PHASE_BID : SEARCH_PHASE_PLAY;
-    if (!(p.phases & need)) return heuristic_choose((const HeuParams *)NULL, is);   /* diese Entscheidung trifft die Heuristik */
-    if (!p.seed) p.seed = rng_next(rng) | 1;   /* je Entscheidung ein Seed aus dem festen Zufall des Platzes */
-    SearchResult res;
-    if (search_decide(&p, is, &res)) return res.act[res.best].action;
+    if (!(p->phases & need)) return false;
+    if (!p->seed) p->seed = rng_next(rng) | 1;   /* je Entscheidung ein Seed aus dem festen Zufall des Platzes */
+    return true;
+}
+
+static Action search_fallback(const InfoState *is) {
     Action legal[MAX_LEGAL_ACTIONS];
     infostate_legal_own_actions(is, legal);
     return legal[0];
+}
+
+static Action choose_search(Bot *self, const InfoState *is, Rng *rng) {
+    SearchParams p;
+    if (!search_prepare(self, is, rng, &p)) return heuristic_choose((const HeuParams *)NULL, is);
+    SearchResult res;
+    if (search_decide(&p, is, &res)) return res.act[res.best].action;
+    return search_fallback(is);
+}
+
+SearchJob *seatbot_begin(SeatBot *b, const RoundState *truth, const InfoState *is, Rng *rng, Action *now) {
+    SearchParams p;
+    if (b->oracle || b->bot.choose != choose_search) {
+        *now = seatbot_choose(b, truth, is, rng);
+        return NULL;
+    }
+    if (!search_prepare(&b->bot, is, rng, &p)) {
+        *now = heuristic_choose((const HeuParams *)NULL, is);
+        return NULL;
+    }
+    SearchJob *j = search_begin(&p, is);
+    if (!j) *now = search_fallback(is);
+    return j;
+}
+
+Action seatbot_end(SearchJob *j, const InfoState *is) {
+    SearchResult res;
+    if (search_end(j, &res)) return res.act[res.best].action;
+    return search_fallback(is);
 }
 
 static Action choose_ismcts(Bot *self, const InfoState *is, Rng *rng) {

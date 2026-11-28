@@ -106,6 +106,7 @@ check(ng.ok, `newGame: ${JSON.stringify(ng)}`);
 
 const t0 = Date.now();
 let botMs = [];
+const beeilt = [];
 let steps = 0;
 for (;;) {
   const st = await w.send({ typ: 'state' });
@@ -139,6 +140,22 @@ for (;;) {
     const a = l.aktionen[random(l.aktionen.length)];
     const r = await w.send({ typ: 'apply', aktion: a.id });
     check(r.ok, `apply ${a.id}: ${JSON.stringify(r.fehler)}`);
+  } else if (stufe === 'schwer' && steps % 7 === 0) {
+    // Suche in Scheiben: Während des botStep antwortet der Worker auf „beeilen“ sofort; „state“ wartet, bis der Zug fertig ist.
+    const reihenfolge = [];
+    const zug = w.send({ typ: 'botStep', zeitMs: 1500 }).then((r) => { reihenfolge.push('botStep'); return r; });
+    await new Promise((f) => setTimeout(f, 30));
+    const eile = await w.send({ typ: 'beeilen' });
+    const stand = w.send({ typ: 'state' }).then((r) => { reihenfolge.push('state'); return r; });
+    const r = await zug;
+    check(eile.ok && typeof eile.rechnet === 'boolean', `beeilen: ${JSON.stringify(eile)}`);
+    check(r.ok, `botStep mit beeilen: ${JSON.stringify(r.fehler)}`);
+    if (eile.rechnet) {
+      beeilt.push(r.nachBeeilenMs);
+      check(r.scheiben > 0 && r.dauerMs < 1000, `beeilen beendet die Suche früh: ${r.dauerMs} ms, ${r.scheiben} Scheiben`);
+    }
+    check((await stand).ok, 'state während der Suche');
+    check(reihenfolge.join() === 'botStep,state', `state wartet auf den Zug: ${reihenfolge.join()}`);
   } else {
     const r = await w.send({ typ: 'botStep' });
     check(r.ok, `botStep: ${JSON.stringify(r.fehler)}`);
@@ -149,6 +166,11 @@ for (;;) {
 }
 botMs = botMs.sort((a, b) => a - b);
 console.log(`Bot-Züge: ${botMs.length}, Median ${botMs[botMs.length >> 1]?.toFixed(1)} ms, p95 ${botMs[Math.floor(botMs.length * 0.95)]?.toFixed(1)} ms, Partie ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+if (stufe === 'schwer') {
+  beeilt.sort((a, b) => a - b);
+  console.log(`beeilen: ${beeilt.length} Züge, danach Median ${beeilt[beeilt.length >> 1]?.toFixed(1)} ms, max ${beeilt.at(-1)?.toFixed(1)} ms`);
+  check(beeilt.length > 5, 'beeilen kam während laufender Suchen');
+}
 const ev = await w.send({ typ: 'events', n: 0 });
 check(ev.ok && ev.ereignisse.at(-1).typ === 'spielende', 'letztes Ereignis ist spielende');
 

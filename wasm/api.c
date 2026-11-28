@@ -450,7 +450,19 @@ static void game_release(Game *g) {
     memset(g, 0, sizeof *g);
 }
 
-static void game_free(void) { game_release(&g_game); }
+/* Laufende Suche eines Bots (api_bot_begin … api_bot_slice), NULL ohne. Sie gehört zu g_game und endet mit jeder neuen Partie. */
+static SearchJob *g_job;
+static int g_job_seat;
+
+static void job_cancel(void) {
+    search_cancel(g_job);
+    g_job = NULL;
+}
+
+static void game_free(void) {
+    job_cancel();
+    game_release(&g_game);
+}
 
 /* Führt eine (legale) Aktion aus, merkt sie für api_export und schreibt die Ereignisse. false bei internem Fehler oder ohne Speicher. */
 static bool execute(Action a) {
@@ -495,6 +507,7 @@ const char *api_load_models(const uint8_t *policy, size_t policy_len, const uint
     }
     /* Bots einer laufenden Partie können auf alte Modelle zeigen. Beim ersten Laden gibt es keine: Eine Partie „leicht“ läuft weiter,
      * während die Modelle im Hintergrund kommen. */
+    job_cancel();   /* eine laufende Suche zeigt auf die alten Modelle */
     if (g_game.active && g_policy) game_free();
     netmodel_free(g_policy);
     wertmodel_free(g_wert);
@@ -852,10 +865,19 @@ const char *api_apply(int aktion) {
     return moved(from);
 }
 
-const char *api_bot_step(int zeit_ms) {
+/* Führt die Aktion des Bots auf Sitz p aus. */
+static const char *bot_execute(int p, Action a) {
+    if (!round_is_legal(&g_game.sim.r, a)) return fail("intern", "Bot auf Sitz %d wählte eine illegale Aktion.", p);
+    int from = g_game.ev_n;
+    if (!execute(a)) return fail("intern", "Interner Fehler beim Ausführen.");
+    return moved(from);
+}
+
+const char *api_bot_begin(int zeit_ms) {
     Game *g = &g_game;
     if (!g->active) return fail("keine_partie", "Es läuft keine Partie (erst api_new_game).");
     if (g->over) return fail("spiel_vorbei", "Die Partie ist beendet.");
+    if (g_job) return fail("suche_laeuft", "Der Bot auf Sitz %d rechnet noch (api_bot_slice).", g_job_seat);
     int p = to_move();
     if (p == g->human) return fail("mensch_am_zug", "Der Mensch ist am Zug.");
     SeatBot bot = g->bots[p];
@@ -865,11 +887,35 @@ const char *api_bot_step(int zeit_ms) {
     }
     Rng rng;
     bot_rng(&rng, p);
-    Action a = seatbot_choose(&bot, &g->sim.r, &g->sim.info[p], &rng);
-    if (!round_is_legal(&g->sim.r, a)) return fail("intern", "Bot auf Sitz %d wählte eine illegale Aktion.", p);
-    int from = g->ev_n;
-    if (!execute(a)) return fail("intern", "Interner Fehler beim Ausführen.");
-    return moved(from);
+    Action a;
+    SearchJob *j = seatbot_begin(&bot, &g->sim.r, &g->sim.info[p], &rng, &a);
+    if (!j) return bot_execute(p, a);
+    g_job = j;
+    g_job_seat = p;
+    begin(true);
+    b_printf(&g_out, ",\"rechnet\":true,\"welten\":%d", search_job_worlds(j));
+    return finish();
+}
+
+const char *api_bot_slice(int scheibe_ms, int beeilen) {
+    if (!g_job) return fail("keine_suche", "Es läuft keine Suche (erst api_bot_begin).");
+    if (beeilen) search_hurry(g_job);
+    if (!search_step(g_job, scheibe_ms > 0 ? scheibe_ms : 0)) {
+        begin(true);
+        b_printf(&g_out, ",\"rechnet\":true,\"welten\":%d", search_job_worlds(g_job));
+        return finish();
+    }
+    SearchJob *j = g_job;
+    g_job = NULL;
+    int p = g_job_seat;
+    return bot_execute(p, seatbot_end(j, &g_game.sim.info[p]));
+}
+
+const char *api_bot_step(int zeit_ms) {
+    if (g_job) return api_bot_begin(zeit_ms);   /* Fehler „suche_laeuft“; die fremde Suche bleibt unberührt */
+    const char *r = api_bot_begin(zeit_ms);
+    while (g_job) r = api_bot_slice(0, 0);
+    return r;
 }
 
 const char *api_events_since(int n) {
@@ -967,6 +1013,7 @@ static const char *replay(const JParser *j, const GameCfg *c, int acts) {
 }
 
 const char *api_import(const char *stand_json_text) {
+    job_cancel();   /* auch wenn der Import scheitert: Die Suche gehörte zu einem Zug, der danach nicht mehr ansteht */
     JParser j = {.p = stand_json_text ? stand_json_text : "", .cap = J_MAX_STAND};
     j.n = malloc(sizeof *j.n * (size_t)j.cap);
     if (!j.n) return fail("speicher", "Speicher voll");

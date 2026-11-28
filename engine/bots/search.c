@@ -21,6 +21,8 @@ SearchParams search_params_default(void) {
     p.time_ms = 500;
     p.min_samples = 24;
     p.max_samples = 100000;
+    p.hurry_samples = 150; /* „beeilen“: gemessen (wasm/vergleich.c eile, 200 Entscheidungen, 500 ms als Maßstab) 90 % gleiche Wahl, Verlust
+                              0,08 Punkte je Entscheidung (100 Welten: 0,19; 200: 0,07), WASM+SIMD höchstens 58 ms */
     p.objective = SEARCH_OWN;
     p.weight_bids = false;
     p.weight_pool = 4;
@@ -111,6 +113,10 @@ bool search_params_apply(SearchParams *p, const char *spec, char *err, size_t ca
             if (!search_parse_time_ms(v, &ms) || ms < 1) { snprintf(err, cap, "zeit: z. B. 500ms oder 1.5s erwartet, nicht „%s“.", v); return false; }
             p->samples = 0;
             p->time_ms = ms;
+        } else if (!strcmp(k, "eile")) {
+            long n = strtol(v, &end, 10);
+            if (*end || n < 1 || n > 1000000) { snprintf(err, cap, "eile: Zahl von 1 bis 1000000 erwartet, nicht „%s“.", v); return false; }
+            p->hurry_samples = (int)n;
         } else if (!strcmp(k, "ziel")) {
             if (!strcmp(v, "eigen")) p->objective = SEARCH_OWN;
             else if (!strcmp(v, "relativ")) p->objective = SEARCH_RELATIVE;
@@ -197,7 +203,7 @@ bool search_params_apply(SearchParams *p, const char *spec, char *err, size_t ca
             if (*end) { snprintf(err, cap, "seed: Zahl erwartet."); return false; }
             p->seed = n;
         } else {
-            snprintf(err, cap, "Unbekannter Parameter „%s“ (möglich: samples, zeit, ziel, gewicht, pool, sigma, eps, prior, race, phase, gebote, threads, seed, k, masse, wert, wert_k, wert_rest, wert_phase).", k);
+            snprintf(err, cap, "Unbekannter Parameter „%s“ (möglich: samples, zeit, eile, ziel, gewicht, pool, sigma, eps, prior, race, phase, gebote, threads, seed, k, masse, wert, wert_k, wert_rest, wert_phase).", k);
             return false;
         }
     }
@@ -447,37 +453,74 @@ static void finish_rank(SearchResult *res, const double *score) {
     res->best = res->rank[0];
 }
 
-bool search_decide(const SearchParams *P, const InfoState *is_in, SearchResult *res) {
-    memset(res, 0, sizeof *res);
-    InfoState v = *is_in;
-    if (v.phase == PHASE_JUGGLER_PASS) v.current = v.me;   /* die Reihenfolge der Weitergaben ist dem Betrachter unbekannt */
+/* Zustand einer laufenden Suche (search_begin … search_end). Alles, was zwischen zwei Bündeln von Welten weiterlebt, steht hier;
+ * search_decide ist search_begin, ein search_step ohne Zeitgrenze und search_end. */
+struct SearchJob {
+    SearchParams P;   /* Kopie: der Aufrufer darf seine Parameter während der Suche ändern oder freigeben */
+    InfoState v;
     Ctx C;
-    memset(&C, 0, sizeof C);
-    C.P = P;
-    C.is = &v;
-    C.me = v.me;
-    C.n = infostate_legal_own_actions(&v, C.legal);
-    C.pass = v.phase == PHASE_JUGGLER_PASS;
-    C.probe_bid = v.phase == PHASE_TRUMP_CHOICE || v.phase == PHASE_WEREWOLF_CHOICE;
-    C.want_tricks = v.phase == PHASE_BIDDING;
-    if (C.n <= 0) return false;
-    res->n = C.n;
-    res->has_tricks = v.phase == PHASE_BIDDING;
-    for (int a = 0; a < C.n; a++) res->act[a].action = C.legal[a];
-    double t0 = now_ms();
-    if (C.n == 1) {
+    SearchResult res;
+    bool done;        /* nichts mehr zu rechnen (search_step liefert true) */
+    bool failed;      /* Speichermangel: search_end liefert false */
+    bool hurry;       /* search_hurry: beim nächsten Bündelende aufhören, sobald hurry_min Welten gerechnet sind */
+    bool timed;
+    int threads, target, batch, nactive, done_worlds, valid;
+    double t0;
+    Action prior;
+    WertWork *works[256];
+    double sum[MAX_LEGAL_ACTIONS], sumsq[MAX_LEGAL_ACTIONS];
+    int cnt[MAX_LEGAL_ACTIONS];
+    double tcount[MAX_LEGAL_ACTIONS][MAX_ROUND_CARDS + 1];
+    WorldEval *ev;
+    size_t vcap;
+    double *V;   /* Werte je Welt und Aktion (für den gepaarten Vergleich beim Racing) */
+};
+
+static void job_release(SearchJob *j) {
+    free(j->ev);
+    j->ev = NULL;
+    for (int t = 0; t < j->threads; t++) {
+        wertmodel_work_free(j->works[t]);
+        j->works[t] = NULL;
+    }
+}
+
+SearchJob *search_begin(const SearchParams *P_in, const InfoState *is_in) {
+    SearchJob *j = calloc(1, sizeof *j);
+    if (!j) return NULL;
+    j->P = *P_in;
+    const SearchParams *P = &j->P;
+    SearchResult *res = &j->res;
+    InfoState *v = &j->v;
+    Ctx *C = &j->C;
+    *v = *is_in;
+    if (v->phase == PHASE_JUGGLER_PASS) v->current = v->me;   /* die Reihenfolge der Weitergaben ist dem Betrachter unbekannt */
+    C->P = P;
+    C->is = v;
+    C->me = v->me;
+    C->n = infostate_legal_own_actions(v, C->legal);
+    C->pass = v->phase == PHASE_JUGGLER_PASS;
+    C->probe_bid = v->phase == PHASE_TRUMP_CHOICE || v->phase == PHASE_WEREWOLF_CHOICE;
+    C->want_tricks = v->phase == PHASE_BIDDING;
+    if (C->n <= 0) { free(j); return NULL; }
+    res->n = C->n;
+    res->has_tricks = v->phase == PHASE_BIDDING;
+    for (int a = 0; a < C->n; a++) res->act[a].action = C->legal[a];
+    j->t0 = now_ms();
+    if (C->n == 1) {
         res->trivial = true;
         res->best = 0;
         res->rank[0] = 0;
-        res->seconds = (now_ms() - t0) / 1000.0;
-        return true;
+        res->seconds = (now_ms() - j->t0) / 1000.0;
+        j->done = true;
+        return j;
     }
     uint64_t seed = P->seed ? P->seed : 0x5EA4C8D1ULL;
-    C.seed = seed;
-    for (int a = 0; a < C.n; a++) {
-        C.fixed_bid[a] = -1;
+    C->seed = seed;
+    for (int a = 0; a < C->n; a++) {
+        C->fixed_bid[a] = -1;
     }
-    if (C.probe_bid) { /* Trumpfwahl: feste eigene Ansage je Trumpfaktion aus der mittleren erreichbaren Stichzahl */
+    if (C->probe_bid) { /* Trumpfwahl: feste eigene Ansage je Trumpfaktion aus der mittleren erreichbaren Stichzahl */
         int K = P->samples > 0 && P->samples < 64 ? P->samples : 64;
         double sum[MAX_LEGAL_ACTIONS] = {0};
         int ok = 0;
@@ -486,16 +529,16 @@ bool search_decide(const SearchParams *P, const InfoState *is_in, SearchResult *
             Rng wr;
             rng_seed(&wr, splitmix64_next(&x));
             RoundState w;
-            if (!sampler_draw(&v, &wr, &w, NULL)) continue;
-            for (int a = 0; a < C.n; a++) {
+            if (!sampler_draw(v, &wr, &w, NULL)) continue;
+            for (int a = 0; a < C->n; a++) {
                 RoundState r = w;
-                round_apply(&r, C.legal[a]);
-                sum[a] += potential_tricks(&r, C.me, P->realistic_bids);
+                round_apply(&r, C->legal[a]);
+                sum[a] += potential_tricks(&r, C->me, P->realistic_bids);
             }
             ok++;
         }
         if (ok > 0)
-            for (int a = 0; a < C.n; a++) C.fixed_bid[a] = (int)(sum[a] / ok + 0.5);
+            for (int a = 0; a < C->n; a++) C->fixed_bid[a] = (int)(sum[a] / ok + 0.5);
     }
     int threads = P->threads;
 #ifdef _OPENMP
@@ -504,179 +547,246 @@ bool search_decide(const SearchParams *P, const InfoState *is_in, SearchResult *
     threads = 1;
 #endif
     if (threads < 1) threads = 1;
-    bool timed = P->samples <= 0;
-    int target = timed ? (P->max_samples > 0 ? P->max_samples : 100000) : P->samples;
-    int batch = timed ? threads * 4 : BATCH_MAX;
+    if (threads > 256) threads = 256;
+    j->threads = threads;
+    j->timed = P->samples <= 0;
+    j->target = j->timed ? (P->max_samples > 0 ? P->max_samples : 100000) : P->samples;
+    int batch = j->timed ? threads * 4 : BATCH_MAX;
     if (batch < 8) batch = 8;
     if (batch > BATCH_MAX) batch = BATCH_MAX;
+    j->batch = batch;
 
-    WertWork *works[256] = {0};
-    if (threads > 256) threads = 256;
     {
-        bool bidlike = v.phase == PHASE_BIDDING || v.phase == PHASE_TRUMP_CHOICE || v.phase == PHASE_WEREWOLF_CHOICE;
-        C.use_wert = P->wert_model && P->wert_k < SEARCH_WERT_ENDE && (P->wert_phases & (bidlike ? SEARCH_PHASE_BID : SEARCH_PHASE_PLAY));
+        bool bidlike = v->phase == PHASE_BIDDING || v->phase == PHASE_TRUMP_CHOICE || v->phase == PHASE_WEREWOLF_CHOICE;
+        C->use_wert = P->wert_model && P->wert_k < SEARCH_WERT_ENDE && (P->wert_phases & (bidlike ? SEARCH_PHASE_BID : SEARCH_PHASE_PLAY));
     }
-    if (C.use_wert)
-        for (int t = 0; t < threads; t++) works[t] = wertmodel_work_new(P->wert_model);   /* NULL: eval_world spielt dann normal zu Ende */
-    C.wwork = works;
-    if (C.use_wert && !works[0]) C.use_wert = false;   /* Speichermangel: ohne Wertnetz */
-    if (C.use_wert) res->wert_used = P->wert_model;
-    double sum[MAX_LEGAL_ACTIONS] = {0}, sumsq[MAX_LEGAL_ACTIONS] = {0};
-    int cnt[MAX_LEGAL_ACTIONS] = {0};
-    static const int TCAP = MAX_ROUND_CARDS + 1;
-    double tcount[MAX_LEGAL_ACTIONS][MAX_ROUND_CARDS + 1];
-    memset(tcount, 0, sizeof tcount);
-    WorldEval *ev = malloc(sizeof *ev * BATCH_MAX);
-    size_t vcap = 0;
-    double *V = NULL;   /* Werte je Welt und Aktion (für den gepaarten Vergleich beim Racing) */
-    if (!ev) { for (int t = 0; t < threads; t++) wertmodel_work_free(works[t]); return false; }
-    for (int a = 0; a < C.n; a++) C.active[a] = true;
-    int nactive = C.n;
+    if (C->use_wert)
+        for (int t = 0; t < threads; t++) j->works[t] = wertmodel_work_new(P->wert_model);   /* NULL: eval_world spielt dann normal zu Ende */
+    C->wwork = j->works;
+    if (C->use_wert && !j->works[0]) C->use_wert = false;   /* Speichermangel: ohne Wertnetz */
+    if (C->use_wert) res->wert_used = P->wert_model;
+    j->ev = malloc(sizeof *j->ev * BATCH_MAX);
+    if (!j->ev) { job_release(j); j->failed = j->done = true; return j; }
+    for (int a = 0; a < C->n; a++) C->active[a] = true;
+    j->nactive = C->n;
     if (P->prior_model) { /* Policy-Prior: ein Netz-Aufruf auf dem InfoState (Zeit zählt zum Budget) */
         double tp0 = now_ms();
         float pp[MAX_LEGAL_ACTIONS];
-        if (netmodel_policy(P->prior_model, &v, C.legal, C.n, pp, NULL)) {
+        if (netmodel_policy(P->prior_model, v, C->legal, C->n, pp, NULL)) {
             double z = 0;
             bool good = true;
-            for (int a = 0; a < C.n; a++) {
+            for (int a = 0; a < C->n; a++) {
                 if (!(pp[a] >= 0.0f) || !isfinite(pp[a])) good = false;
                 z += pp[a];
             }
             if (good && z > 0) {
                 res->has_prior = true;
                 res->prior_used = P->prior_model;
-                for (int a = 0; a < C.n; a++) res->prior_p[a] = (float)(pp[a] / z);
+                for (int a = 0; a < C->n; a++) res->prior_p[a] = (float)(pp[a] / z);
                 int order[MAX_LEGAL_ACTIONS];
-                for (int a = 0; a < C.n; a++) order[a] = a;
-                for (int i = 1; i < C.n; i++) { /* absteigend nach Prior, Gleichstand: niedrigerer Index zuerst */
-                    int k = order[i], j = i - 1;
-                    while (j >= 0 && res->prior_p[order[j]] < res->prior_p[k]) { order[j + 1] = order[j]; j--; }
-                    order[j + 1] = k;
+                for (int a = 0; a < C->n; a++) order[a] = a;
+                for (int i = 1; i < C->n; i++) { /* absteigend nach Prior, Gleichstand: niedrigerer Index zuerst */
+                    int k = order[i], q = i - 1;
+                    while (q >= 0 && res->prior_p[order[q]] < res->prior_p[k]) { order[q + 1] = order[q]; q--; }
+                    order[q + 1] = k;
                 }
                 int keep = P->prior_k < 1 ? 1 : P->prior_k;
                 double cum = 0;
                 int m = 0;
-                while (m < C.n && cum < P->prior_mass - 1e-9) cum += res->prior_p[order[m++]];
+                while (m < C->n && cum < P->prior_mass - 1e-9) cum += res->prior_p[order[m++]];
                 if (m > keep) keep = m;
                 if (keep < 1) keep = 1;
-                if (keep < C.n) {
-                    for (int i = keep; i < C.n; i++) C.active[order[i]] = false;
-                    nactive = keep;
-                    res->excluded = C.n - keep;
+                if (keep < C->n) {
+                    for (int i = keep; i < C->n; i++) C->active[order[i]] = false;
+                    j->nactive = keep;
+                    res->excluded = C->n - keep;
                 }
             }
         }
         res->prior_seconds = (now_ms() - tp0) / 1000.0;
     }
-    Action prior = {ACT_NONE, CARD_NONE, 0};
-    if (P->prior_bonus > 0) prior = heuristic_choose(NULL, &v);
-    int done = 0, valid = 0;
-    while (done < target) {
-        int count = target - done < batch ? target - done : batch;
-        if (timed && done >= P->min_samples && now_ms() - t0 >= P->time_ms) break;
+    j->prior = (Action){ACT_NONE, CARD_NONE, 0};
+    if (P->prior_bonus > 0) j->prior = heuristic_choose(NULL, v);
+    return j;
+}
+
+/* Ein Bündel von Welten rechnen und einrechnen; danach Racing. false bei Speichermangel. */
+static bool job_batch(SearchJob *j) {
+    const SearchParams *P = &j->P;
+    Ctx *C = &j->C;
+    SearchResult *res = &j->res;
+    static const int TCAP = MAX_ROUND_CARDS + 1;
+    int count = j->target - j->done_worlds < j->batch ? j->target - j->done_worlds : j->batch;
+    int done = j->done_worlds, threads = j->threads;
+    WorldEval *ev = j->ev;
+    (void)threads;
 #ifdef _OPENMP
 #pragma omp parallel for num_threads(threads) schedule(dynamic, 1)
 #endif
-        for (int i = 0; i < count; i++) eval_world(&C, done + i, &ev[i]);
-        if ((P->race_z > 0 || P->paired) && (size_t)(valid + count) * MAX_LEGAL_ACTIONS > vcap) {
-            vcap = (size_t)(valid + count + 256) * MAX_LEGAL_ACTIONS * 2 / MAX_LEGAL_ACTIONS * MAX_LEGAL_ACTIONS;
-            double *nv = realloc(V, vcap * sizeof *V);
-            if (!nv) { free(V); free(ev); for (int t = 0; t < threads; t++) wertmodel_work_free(works[t]); return false; }
-            V = nv;
-        }
-        for (int i = 0; i < count; i++) { /* feste Reihenfolge: threadunabhängig */
-            sampler_stats_add(&res->sampler, &ev[i].st);
-            if (!ev[i].ok) continue;
-            if (V)
-                for (int a = 0; a < C.n; a++) V[(size_t)valid * MAX_LEGAL_ACTIONS + a] = NAN;
-            for (int a = 0; a < C.n; a++) {
-                double x = ev[i].val[a];
-                if (!C.active[a] || isnan(x)) continue;
-                sum[a] += x;
-                sumsq[a] += x * x;
-                cnt[a]++;
-                if (ev[i].soft[a]) {
-                    for (int t = 0; t < TCAP; t++) tcount[a][t] += ev[i].tdist[a][t];
-                } else {
-                    int t = ev[i].tricks[a];
-                    if (t < TCAP) tcount[a][t] += 1.0;
-                }
-                if (V) V[(size_t)valid * MAX_LEGAL_ACTIONS + a] = x;
+    for (int i = 0; i < count; i++) eval_world(C, done + i, &ev[i]);
+    if ((P->race_z > 0 || P->paired) && (size_t)(j->valid + count) * MAX_LEGAL_ACTIONS > j->vcap) {
+        j->vcap = (size_t)(j->valid + count + 256) * MAX_LEGAL_ACTIONS * 2 / MAX_LEGAL_ACTIONS * MAX_LEGAL_ACTIONS;
+        double *nv = realloc(j->V, j->vcap * sizeof *j->V);
+        if (!nv) return false;
+        j->V = nv;
+    }
+    double *V = j->V;
+    for (int i = 0; i < count; i++) { /* feste Reihenfolge: threadunabhängig */
+        sampler_stats_add(&res->sampler, &ev[i].st);
+        if (!ev[i].ok) continue;
+        if (V)
+            for (int a = 0; a < C->n; a++) V[(size_t)j->valid * MAX_LEGAL_ACTIONS + a] = NAN;
+        for (int a = 0; a < C->n; a++) {
+            double x = ev[i].val[a];
+            if (!C->active[a] || isnan(x)) continue;
+            j->sum[a] += x;
+            j->sumsq[a] += x * x;
+            j->cnt[a]++;
+            if (ev[i].soft[a]) {
+                for (int t = 0; t < TCAP; t++) j->tcount[a][t] += ev[i].tdist[a][t];
+            } else {
+                int t = ev[i].tricks[a];
+                if (t < TCAP) j->tcount[a][t] += 1.0;
             }
-            valid++;
-            res->worlds++;
+            if (V) V[(size_t)j->valid * MAX_LEGAL_ACTIONS + a] = x;
         }
-        done += count;
-        /* Racing: Aktionen, die gepaart gegen die derzeit beste Aktion deutlich zurückliegen, scheiden aus. */
-        if (P->race_z > 0 && nactive > 1 && valid >= P->race_min) {
-            int lead = -1;
-            for (int a = 0; a < C.n; a++) /* nach Mittelwert (mit Prior-Welten haben die Aktionen verschieden viele Welten) */
-                if (C.active[a] && cnt[a] > 0 && (lead < 0 || sum[a] / cnt[a] > sum[lead] / cnt[lead])) lead = a;
-            for (int a = 0; a < C.n && lead >= 0; a++) {
-                if (!C.active[a] || a == lead || nactive <= 1) continue;
-                if (P->prior_bonus > 0 && action_equal(C.legal[a], prior)) continue;
-                double sd = 0, sd2 = 0;
-                int m = 0;   /* gepaart nur über die Welten, in denen beide bewertet wurden */
-                for (int i = 0; i < valid; i++) {
-                    double x1 = V[(size_t)i * MAX_LEGAL_ACTIONS + lead], x2 = V[(size_t)i * MAX_LEGAL_ACTIONS + a];
-                    if (isnan(x1) || isnan(x2)) continue;
-                    double d = x1 - x2;
-                    sd += d;
-                    sd2 += d * d;
-                    m++;
-                }
-                if (m < P->race_min) continue;
-                double md = sd / m, var = m > 1 ? (sd2 - sd * sd / m) / (m - 1) : 0;
-                double se = sqrt(var > 0 ? var / m : 0);
-                if (md > 0 && md > P->race_z * se) { C.active[a] = false; nactive--; }
-            }
-        }
+        j->valid++;
+        res->worlds++;
     }
-    free(ev);
-    for (int t = 0; t < threads; t++) wertmodel_work_free(works[t]);
-    double score[MAX_LEGAL_ACTIONS];
-    for (int a = 0; a < C.n; a++) {
-        SearchActionStat *st = &res->act[a];
-        st->worlds = cnt[a];
-        if (cnt[a] > 0) {
-            st->mean = sum[a] / cnt[a];
-            double var = cnt[a] > 1 ? (sumsq[a] - sum[a] * sum[a] / cnt[a]) / (cnt[a] - 1) : 0;
-            st->se = var > 0 ? sqrt(var / cnt[a]) : 0;
-            if (res->has_tricks)
-                for (int t = 0; t < TCAP; t++) st->tricks[t] = (float)(tcount[a][t] / (double)cnt[a]);
-        }
-        /* Ausgeschiedene Aktionen (Racing) stehen hinter allen im Rennen gebliebenen. */
-        score[a] = st->mean + (action_equal(C.legal[a], prior) ? P->prior_bonus : 0.0) - (C.active[a] ? 0.0 : 1e6);
-    }
-    if (res->worlds == 0) { /* keine Welt ziehbar (widersprüchlicher InfoState): Heuristik */
-        Action h = heuristic_choose(NULL, &v);
-        for (int a = 0; a < C.n; a++) score[a] = action_equal(C.legal[a], h) ? 1 : 0;
-    }
-    finish_rank(res, score);
-    if (V && P->paired && res->worlds > 0) {
-        int b = res->best;
-        for (int a = 0; a < C.n; a++) {
-            if (a == b) continue;
+    j->done_worlds += count;
+    /* Racing: Aktionen, die gepaart gegen die derzeit beste Aktion deutlich zurückliegen, scheiden aus. */
+    if (P->race_z > 0 && j->nactive > 1 && j->valid >= P->race_min) {
+        int lead = -1;
+        const double *sum = j->sum;
+        const int *cnt = j->cnt;
+        for (int a = 0; a < C->n; a++) /* nach Mittelwert (mit Prior-Welten haben die Aktionen verschieden viele Welten) */
+            if (C->active[a] && cnt[a] > 0 && (lead < 0 || sum[a] / cnt[a] > sum[lead] / cnt[lead])) lead = a;
+        for (int a = 0; a < C->n && lead >= 0; a++) {
+            if (!C->active[a] || a == lead || j->nactive <= 1) continue;
+            if (P->prior_bonus > 0 && action_equal(C->legal[a], j->prior)) continue;
             double sd = 0, sd2 = 0;
-            int m = 0;
-            for (int i = 0; i < valid; i++) {
-                double x1 = V[(size_t)i * MAX_LEGAL_ACTIONS + b], x2 = V[(size_t)i * MAX_LEGAL_ACTIONS + a];
+            int m = 0;   /* gepaart nur über die Welten, in denen beide bewertet wurden */
+            for (int i = 0; i < j->valid; i++) {
+                double x1 = V[(size_t)i * MAX_LEGAL_ACTIONS + lead], x2 = V[(size_t)i * MAX_LEGAL_ACTIONS + a];
                 if (isnan(x1) || isnan(x2)) continue;
                 double d = x1 - x2;
                 sd += d;
                 sd2 += d * d;
                 m++;
             }
-            if (m < 2) continue;
-            double var = (sd2 - sd * sd / m) / (m - 1);
-            res->act[a].gap = sd / m;
-            res->act[a].gap_se = var > 0 ? sqrt(var / m) : 0;
+            if (m < P->race_min) continue;
+            double md = sd / m, var = m > 1 ? (sd2 - sd * sd / m) / (m - 1) : 0;
+            double se = sqrt(var > 0 ? var / m : 0);
+            if (md > 0 && md > P->race_z * se) { C->active[a] = false; j->nactive--; }
         }
     }
-    free(V);
-    res->seconds = (now_ms() - t0) / 1000.0;
     return true;
 }
+
+int search_hurry_min(const SearchParams *p) {
+    return p->hurry_samples > p->min_samples ? p->hurry_samples : p->min_samples;
+}
+
+bool search_step(SearchJob *j, double slice_ms) {
+    if (j->done) return true;
+    const SearchParams *P = &j->P;
+    double s0 = now_ms();
+    for (;;) {
+        if (j->done_worlds >= j->target) break;
+        if (j->timed && j->done_worlds >= P->min_samples && now_ms() - j->t0 >= P->time_ms) break;
+        /* Beeilen nur mit Zeitbudget: Mit fester Weltzahl bleibt die Entscheidung reproduzierbar. */
+        if (j->timed && j->hurry && j->done_worlds >= search_hurry_min(P)) break;
+        if (!job_batch(j)) {
+            job_release(j);
+            j->failed = j->done = true;
+            return true;
+        }
+        /* Scheibe zu Ende: erst nach einem vollen Bündel, damit Bündel und Racing dieselben sind wie ohne Scheiben. */
+        if (slice_ms > 0 && now_ms() - s0 >= slice_ms && j->done_worlds < j->target) return false;
+    }
+    j->done = true;
+    return true;
+}
+
+void search_hurry(SearchJob *j) { j->hurry = true; }
+
+int search_job_worlds(const SearchJob *j) { return j->done_worlds; }
+
+bool search_end(SearchJob *j, SearchResult *out) {
+    if (!j) return false;
+    if (!j->done) search_step(j, 0);
+    bool ok = !j->failed;
+    job_release(j);
+    SearchResult *res = &j->res;
+    const SearchParams *P = &j->P;
+    Ctx *C = &j->C;
+    if (ok && !res->trivial) {
+        static const int TCAP = MAX_ROUND_CARDS + 1;
+        double score[MAX_LEGAL_ACTIONS];
+        for (int a = 0; a < C->n; a++) {
+            SearchActionStat *st = &res->act[a];
+            int cnt = j->cnt[a];
+            double sum = j->sum[a];
+            st->worlds = cnt;
+            if (cnt > 0) {
+                st->mean = sum / cnt;
+                double var = cnt > 1 ? (j->sumsq[a] - sum * sum / cnt) / (cnt - 1) : 0;
+                st->se = var > 0 ? sqrt(var / cnt) : 0;
+                if (res->has_tricks)
+                    for (int t = 0; t < TCAP; t++) st->tricks[t] = (float)(j->tcount[a][t] / (double)cnt);
+            }
+            /* Ausgeschiedene Aktionen (Racing) stehen hinter allen im Rennen gebliebenen. */
+            score[a] = st->mean + (action_equal(C->legal[a], j->prior) ? P->prior_bonus : 0.0) - (C->active[a] ? 0.0 : 1e6);
+        }
+        if (res->worlds == 0) { /* keine Welt ziehbar (widersprüchlicher InfoState): Heuristik */
+            Action h = heuristic_choose(NULL, &j->v);
+            for (int a = 0; a < C->n; a++) score[a] = action_equal(C->legal[a], h) ? 1 : 0;
+        }
+        finish_rank(res, score);
+        double *V = j->V;
+        if (V && P->paired && res->worlds > 0) {
+            int b = res->best;
+            for (int a = 0; a < C->n; a++) {
+                if (a == b) continue;
+                double sd = 0, sd2 = 0;
+                int m = 0;
+                for (int i = 0; i < j->valid; i++) {
+                    double x1 = V[(size_t)i * MAX_LEGAL_ACTIONS + b], x2 = V[(size_t)i * MAX_LEGAL_ACTIONS + a];
+                    if (isnan(x1) || isnan(x2)) continue;
+                    double d = x1 - x2;
+                    sd += d;
+                    sd2 += d * d;
+                    m++;
+                }
+                if (m < 2) continue;
+                double var = (sd2 - sd * sd / m) / (m - 1);
+                res->act[a].gap = sd / m;
+                res->act[a].gap_se = var > 0 ? sqrt(var / m) : 0;
+            }
+        }
+        res->seconds = (now_ms() - j->t0) / 1000.0;
+    }
+    if (ok && out) *out = *res;
+    free(j->V);
+    free(j);
+    return ok;
+}
+
+void search_cancel(SearchJob *j) {
+    if (!j) return;
+    job_release(j);
+    free(j->V);
+    free(j);
+}
+
+bool search_decide(const SearchParams *P, const InfoState *is, SearchResult *res) {
+    memset(res, 0, sizeof *res);
+    SearchJob *j = search_begin(P, is);
+    if (!j) return false;
+    search_step(j, 0);
+    return search_end(j, res);
+}
+
 
 int search_find(const SearchResult *res, Action a) {
     Action c = action_canonical(a);

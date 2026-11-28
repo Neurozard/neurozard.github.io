@@ -47,6 +47,7 @@ typedef struct {
     double time_ms;       /* Zeitbudget je Entscheidung in ms (nur bei samples == 0) */
     int min_samples;      /* Zeitbudget: mindestens so viele Welten */
     int max_samples;      /* Zeitbudget: höchstens so viele Welten */
+    int hurry_samples;    /* Zeitbudget: nach search_hurry mindestens so viele Welten (und mindestens min_samples) */
     int objective;        /* SearchObjective */
     bool weight_bids;     /* Ansage-Gewichtung der Welten (Resampling) */
     int weight_pool;      /* Kandidaten je Resampling */
@@ -79,6 +80,7 @@ void search_params_default_wert(SearchParams *p);
 /* Prior: „prior=models/x.wznn“ (Modellpfad; „aktuell“ = Modell aus models/AKTUELL, „aus“ = kein Prior; eine Zahl ist ein Bonus in Punkten für die
  * Heuristik-Aktion), „k=4|alle“, „masse=0.9“.
  * Wertnetz: „wert=models/w.wznn|aktuell|aus“, „wert_k=1|ende“ (Standard 1), „wert_rest=3“ (Standard 3), „wert_phase=spiel|alle|ansage“ (Standard spiel).
+ * „eile=150“: Untergrenze an Welten nach search_hurry.
  * „samples=400,ziel=eigen,zeit=500ms,gewicht=an,eps=0.05,threads=1,seed=7,pool=4,sigma=1.2,prior=0.5,race=3,phase=ansage|spiel|alle,gebote=real|orakel“ (Schlüssel durch
  * Komma oder Leerzeichen getrennt) auf `p` anwenden. `zeit` setzt samples = 0. false mit Meldung in `err`. */
 bool search_params_apply(SearchParams *p, const char *spec, char *err, size_t cap);
@@ -117,6 +119,25 @@ typedef struct {
 /* Entscheidet für den Betrachter des InfoState (muss am Zug sein; in der Jongleur-Weitergabe zählt die Reihenfolge der
  * Gegner nicht). false, wenn keine Entscheidung offen ist. `res` darf nicht NULL sein. */
 bool search_decide(const SearchParams *p, const InfoState *is, SearchResult *res);
+
+/* Suche in Scheiben (Browser: zwischen zwei Scheiben nimmt der Worker Nachrichten an).
+ *
+ *   SearchJob *j = search_begin(&p, is);         NULL, wenn keine Entscheidung offen ist (oder kein Speicher)
+ *   while (!search_step(j, 25)) { … }            rechnet ganze Bündel von Welten, bis die Scheibe (ms) um ist; true = fertig
+ *   search_hurry(j);                             „beeilen“: aufhören, sobald search_hurry_min Welten gerechnet sind
+ *   search_end(j, &res);                         Ergebnis wie search_decide; gibt j frei (search_cancel: ohne Ergebnis)
+ *
+ * Eine Scheibe endet nur zwischen zwei Bündeln; Bündelgröße, Reihenfolge der Welten und Racing sind dieselben wie ohne Scheiben.
+ * Mit fester Weltzahl ist das Ergebnis deshalb bitgleich mit search_decide, egal wie lang die Scheiben sind; search_hurry wirkt
+ * dort nicht. search_begin kopiert `p` und den InfoState. */
+typedef struct SearchJob SearchJob;
+SearchJob *search_begin(const SearchParams *p, const InfoState *is);
+bool search_step(SearchJob *j, double slice_ms);   /* slice_ms <= 0: bis zum Ende */
+void search_hurry(SearchJob *j);
+int search_job_worlds(const SearchJob *j);         /* bisher gezogene Welten */
+int search_hurry_min(const SearchParams *p);
+bool search_end(SearchJob *j, SearchResult *res);
+void search_cancel(SearchJob *j);
 
 /* Wert einer bestimmten (legalen) Aktion in einer fertigen Suche; −1, wenn sie nicht vorkommt. */
 int search_find(const SearchResult *res, Action a);

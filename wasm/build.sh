@@ -16,7 +16,7 @@ ENGINE_SRCS=$(echo engine/core/*.c engine/bots/*.c engine/nn/*.c engine/features
 
 # Ohne -fopenmp: core/omp_shim.h ersetzt die OpenMP-Funktionen; die Pragmas und die nur dort benutzten Variablen bleiben ungenutzt.
 CFLAGS="-std=c17 -O3 -DNDEBUG -Iengine -Iwasm -Wall -Wextra -Werror -Wno-unknown-pragmas -Wno-unused-variable -Wno-unused-but-set-variable"
-EXPORTS="_malloc,_free,_api_load_models,_api_new_game,_api_state,_api_legal,_api_apply,_api_bot_step,_api_events_since,_api_export,_api_import,_api_sha256"
+EXPORTS="_malloc,_free,_api_load_models,_api_new_game,_api_state,_api_legal,_api_apply,_api_bot_step,_api_bot_begin,_api_bot_slice,_api_events_since,_api_export,_api_import,_api_sha256"
 LINK="-sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=worker,node -sALLOW_MEMORY_GROWTH=1 -sFILESYSTEM=0
       -sEXPORTED_FUNCTIONS=$EXPORTS -sEXPORTED_RUNTIME_METHODS=cwrap,HEAPU8"
 

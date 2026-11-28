@@ -10,8 +10,9 @@ engine.onmessage = (e) => { const { id, antwort } = e.data; /* … */ };
 ```
 
 Jede Nachricht hat eine frei gewählte `id`; die Antwort kommt als `{id, antwort}` zurück. Während `init` lädt, beantwortet der
-Worker weitere Nachrichten; Aufrufe der Engine selbst laufen nacheinander, ein `botStep` mit Zeitbudget blockiert ihn so lange
-(schwer: 500 bis 1500 ms).
+Worker weitere Nachrichten; Aufrufe der Engine selbst laufen nacheinander. Die Suche eines `botStep` rechnet in Scheiben zu 25 ms;
+dazwischen nimmt der Worker Nachrichten an. `beeilen` beantwortet er sofort. Jede andere Nachricht, die während der Suche kommt,
+wartet, bis der Zug fertig ist, und beschleunigt ihn wie `beeilen`.
 
 Jede `antwort` enthält `protokoll` (diese Version: 1) und `ok`. Bei `ok: false` steht der Grund in
 `fehler: {code, text}`; `text` ist deutsch und kann angezeigt werden.
@@ -31,6 +32,7 @@ Jede `antwort` enthält `protokoll` (diese Version: 1) und `ok`. Bei `ok: false`
 | `bereich` | `events` mit einer Nummer außerhalb der Liste |
 | `spielstand` | `import`: kein vollständiges JSON-Objekt (abgeschnitten), Feld fehlt, Aktion keine Zahl von 0 bis 168 |
 | `format` | `import`: unbekanntes Format des Spielstands |
+| `suche_laeuft`, `keine_suche` | nur C-API: `api_bot_begin` bzw. `api_bot_step` während einer laufenden Suche, `api_bot_slice` ohne Suche (der Worker vermeidet beides) |
 | `keine_engine`, `nachricht`, `intern`, `speicher` | Programmfehler oder kein Speicher |
 
 ## Nachrichten
@@ -153,10 +155,38 @@ Die Oberfläche übergibt die Zeit, die die Anzeige ohnehin noch steht (`web/src
 also dessen Anzeigedauer (langsam 1500, normal 850, schnell 350 ms, damit 500 ms), nach einem Stich bis zu 1500 ms. Die
 Wartezeit je Bot-Zug wird dadurch nicht länger als bei fester Bedenkzeit von 500 ms.
 
-Einschränkung: Wer während der Suche „Weiter“ wählt, wartet bis zum Ende der Bedenkzeit, also bis zu 1,5 s. Der Aufruf
-blockiert den Worker. Später soll die Suche in Scheiben rechnen, damit „Weiter“ sofort greift.
+Die Suche rechnet in Scheiben (`api_bot_begin`, dann `api_bot_slice` mit 25 ms, bis der Zug feststeht). Eine Scheibe endet nur
+zwischen zwei Bündeln von Welten (8 Welten, unter 1 ms); zwischen zwei Scheiben gibt der Worker die Ereignisschleife frei. Wählt
+der Mensch während der Suche „Weiter“, schickt die Oberfläche `beeilen`: Die Suche entscheidet dann mit den bis dahin gerechneten
+Welten, mindestens aber mit 150 (siehe unten). Bedenkzeit und Tempo hängen weiter wie oben zusammen.
 
-Antwort: `amZug`, `menschAmZug`, `spielende`, `ereignisse` (neu seit dem Aufruf), `dauerMs`.
+Antwort: `amZug`, `menschAmZug`, `spielende`, `ereignisse` (neu seit dem Aufruf), `dauerMs`; dazu `scheiben` (Zahl der Scheiben,
+0 ohne Suche) und nach `beeilen` `nachBeeilenMs` (Zeit vom Eintreffen von `beeilen` bis zum fertigen Zug).
+
+### `beeilen`
+
+`{typ: 'beeilen'}`
+
+Läuft gerade die Suche eines `botStep`, endet sie, sobald die Untergrenze erreicht ist; der `botStep` antwortet dann wie sonst.
+Die Antwort auf `beeilen` kommt sofort: `rechnet` (lief eine Suche). Ohne laufende Suche geschieht nichts. Mit fester Weltzahl
+(z. B. `such:samples=200`) wirkt `beeilen` nicht: Solche Partien bleiben reproduzierbar.
+
+Untergrenze 150 Welten (`such:eile=150`, Standard): gemessen mit `vergleich eile` (`wasm/vergleich.c`) an 200 Entscheidungen
+(3–6 Spieler, alle Rundengrößen), „beeilen“ gleich nach dem Start gegen die volle Suche mit 500 ms:
+
+| Welten | gleiche Wahl | Verlust (Punkte je Entscheidung) | WASM+SIMD nach dem Beeilen: Median / p95 / max |
+| ---: | ---: | ---: | --- |
+| 24 | 73,5 % | 0,48 | 1,5 / 6,0 / 9,8 ms |
+| 50 | 79,0 % | 0,28 | 2,8 / 13,4 / 22,2 ms |
+| 100 | 84,0 % | 0,19 | 4,6 / 23,9 / 40,7 ms |
+| **150** | **90,0 %** | **0,08** | **6,1 / 33,5 / 58,2 ms** |
+| 200 | 90,0 % | 0,07 | 7,5 / 40,7 / 79,7 ms |
+| 400 | 92,5 % | 0,03 | 13,0 / 70,1 / 155,2 ms |
+
+Der Verlust ist der Abstand der gewählten Aktion zur besten nach den Mittelwerten der vollen Suche (überschätzt ihn eher, weil die
+volle Suche ihre beste Aktion auch nach Zufall auswählt). Bis 150 Welten sinkt er deutlich, danach kaum noch; die Rechenzeit
+wächst dagegen weiter. Mit 150 Welten bleibt der ungünstigste Fall samt einer laufenden Scheibe unter 150 ms. Meist ist die
+Untergrenze beim Druck auf „Weiter“ längst erreicht (der Worker rechnet dann keine Welt mehr).
 Rundenwechsel geschehen automatisch: Nach dem letzten Stich folgen `rundenende` und `rundenstart` (bzw. `spielende`).
 
 ### `events` (P-07)
@@ -210,7 +240,7 @@ Sitz und Zahl der bisherigen Aktionen; zwischen zwei Entscheidungen hält die En
 ## Stufe „schwer“
 
 Suche mit Policy-Prior `gen007` (k = 4, Masse 0,9) und Wertnetz `wert006` (ein Stich Heuristik, dann Wertnetz; nur im
-Kartenspiel, Ansage und Trumpfwahl per Rollout). `bot_create_with` (`engine/bots/bot.c`) gibt Solo-Bots beide Modelle; der
+Kartenspiel, Ansage und Trumpfwahl per Rollout), in Scheiben zu 25 ms; nach `beeilen` mindestens 150 Welten. `bot_create_with` (`engine/bots/bot.c`) gibt Solo-Bots beide Modelle; der
 Anzeigename „Such 500ms +Wert(S) +Prior“ in `state.teilnehmer` nennt das Mindestbudget, `tests/test_api.c` prüft ihn.
 
 ## Tests
@@ -224,5 +254,12 @@ Partien, `make check` und `wasm/test.sh` 500); manipulierte Stände (illegale Ak
 Anfang) werden abgelehnt, ohne die laufende Partie zu ändern.
 Ansagen, Stiche und Punkte in `state` gegen die Ereignisse und die Rundenabrechnung: 200 Partien (3–6 Spieler, feste Seeds), nach
 jedem Schritt; Punkte unabhängig nach der Regel nachgerechnet.
+P-12 Suche in Scheiben: Partien mit fester Weltzahl, Prior und Wertnetz (Testmodelle) dreimal, mit `api_bot_step`, in Scheiben zu
+1 ms und in Scheiben mit `beeilen`: dieselbe Zustands-Prüfsumme; `beeilen` mit Zeitbudget beendet die Suche früh; Fehlercodes;
+`api_new_game` verwirft eine laufende Suche. `tests/test_search.c` S-20: dieselbe Suche am Stück und in kürzesten Scheiben
+bitgleich (alle Felder außer den Zeiten) über 2000 Entscheidungen aller Arten (`make check`, `wasm/test.sh`; 300 in `make test`),
+mit fester Weltzahl und mit nie ablaufendem Zeitbudget; beeilen mit Zeitbudget gleich einer Suche mit der Untergrenze als
+Höchstzahl.
+`web/tests/weiter.spec.mjs`: „Weiter“ während der Suche, Tempo langsam und normal, je 50 Messungen vom Klick bis zur Anzeige.
 `wasm/test_worker.mjs`: P-09 Worker unter Node (Prüfsumme, unbekanntes Preset, komplette Partie gegen fünf Bots, Spielstand
 über `export`/`import`).

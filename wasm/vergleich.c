@@ -9,6 +9,16 @@
  *   vergleich welten <ms> <anzahl> <seed>                 Stufe schwer mit Zeitbudget <ms>: gerechnete Welten je Entscheidung (jeder
  *                                                         25. Entscheidungspunkt, damit alle Rundengrößen vorkommen)
  *
+ *   vergleich eile <ms> <anzahl> <seed> <n1,n2,…>        Stufe schwer, 1 Thread: volle Bedenkzeit <ms> gegen „beeilen“ sofort nach dem
+ *                                                         Start mit Untergrenze n Welten; je n gleiche Wahl, Verlust in Punkten nach
+ *                                                         den Mittelwerten der vollen Suche, Rechenzeit nach dem Beeilen (jeder 25.
+ *                                                         Entscheidungspunkt)
+ *
+ *   vergleich staerke <ms> <modus> <seed> <anzahl>       4 Spieler, Stufe schwer mit Zeitbudget <ms> und 1 Thread auf allen Sitzen; je
+ *                                                         Seed zwei Partien: erst die geraden, dann die ungeraden Sitze in Scheiben
+ *                                                         (25 ms; <modus> „scheiben“) bzw. in Scheiben mit beeilen gleich nach dem
+ *                                                         Start (<modus> „eile“). Je Partie eine Zeile: Seed, Verteilung, Punkte
+ *
  * <bot>: Stufe oder Bot-Angabe wie in api_new_game; Modelle aus models/gen007.wznn und models/wert006.wznn (Policy-Prior k = 4,
  * Masse 0,9 und Wertnetz wie gegen Menschen). */
 #define _POSIX_C_SOURCE 200809L
@@ -246,6 +256,120 @@ static int cmd_worlds(double ms, int count, uint64_t seed) {
     return 0;
 }
 
+enum { HURRY_MAX = 8 };
+
+typedef struct {
+    SearchParams sp;
+    int nf, floors[HURRY_MAX];
+    int points, same[HURRY_MAX];
+    double loss[HURRY_MAX], *ms[HURRY_MAX];
+} HurryCtx;
+
+static void hurry_point(int idx, const RoundState *truth, const InfoState *is, void *vctx) {
+    (void)truth;
+    HurryCtx *c = vctx;
+    if (idx % WORLDS_STRIDE) return;
+    SearchParams full = c->sp;
+    full.seed = c->sp.seed ^ (0x9E3779B97F4A7C15ULL * (uint64_t)(idx + 1));
+    SearchResult rf, rh;
+    if (!search_decide(&full, is, &rf) || rf.trivial) return;
+    int k = c->points++;
+    for (int f = 0; f < c->nf; f++) {
+        SearchParams h = full;
+        h.hurry_samples = c->floors[f];
+        SearchJob *j = search_begin(&h, is);
+        double t0 = now_ms();
+        search_hurry(j);
+        search_step(j, 0);
+        bool ok = search_end(j, &rh);
+        c->ms[f][k] = now_ms() - t0;
+        if (!ok) continue;
+        int a = search_find(&rf, rh.act[rh.best].action);
+        if (a == rf.best) c->same[f]++;
+        else if (a >= 0 && rf.act[a].worlds > 0) c->loss[f] += rf.act[rf.best].mean - rf.act[a].mean;
+    }
+}
+
+static int cmp_double(const void *a, const void *b) {
+    double x = *(const double *)a, y = *(const double *)b;
+    return (x > y) - (x < y);
+}
+
+static int cmd_hurry(double ms, int count, uint64_t seed, const char *list) {
+    SeatBot b;
+    if (!make_bot("schwer", BOT_FOR_SOLO, &b)) return 2;
+    static HurryCtx c;
+    c.sp = b.bot.sp;
+    c.sp.time_ms = ms;
+    c.sp.threads = 1;
+    c.sp.seed = seed;
+    for (const char *q = list; *q && c.nf < HURRY_MAX; q++) {
+        c.floors[c.nf] = atoi(q);
+        c.ms[c.nf] = calloc((size_t)count, sizeof(double));
+        c.nf++;
+        while (*q && *q != ',') q++;
+        if (!*q) break;
+    }
+    decision_points(count * WORLDS_STRIDE, seed, hurry_point, &c);
+    for (int f = 0; f < c.nf; f++) {
+        int n = c.points;
+        qsort(c.ms[f], (size_t)n, sizeof(double), cmp_double);
+        printf("Untergrenze %4d: %d Entscheidungen, gleiche Wahl %.1f %%, Verlust %.3f Punkte je Entscheidung, Rechenzeit nach dem Beeilen "
+               "Median %.2f ms, p95 %.2f ms, max %.2f ms\n",
+               c.floors[f], n, 100.0 * c.same[f] / n, c.loss[f] / n, c.ms[f][n / 2], c.ms[f][n * 95 / 100], c.ms[f][n - 1]);
+    }
+    return 0;
+}
+
+/* Eine Entscheidung in Scheiben zu 25 ms; `hurry`: gleich nach dem Start beeilen. */
+static Action choose_sliced(SeatBot *b, const RoundState *truth, const InfoState *is, Rng *rng, bool hurry) {
+    Action a;
+    SearchJob *j = seatbot_begin(b, truth, is, rng, &a);
+    if (!j) return a;
+    if (hurry) search_hurry(j);
+    while (!search_step(j, 25)) {}
+    return seatbot_end(j, is);
+}
+
+static int cmd_strength(double ms, const char *mode, uint64_t seed0, int count) {
+    bool hurry = !strcmp(mode, "eile");
+    if (!hurry && strcmp(mode, "scheiben")) { fprintf(stderr, "Modus: scheiben oder eile\n"); return 2; }
+    enum { P = 4 };
+    SeatBot seats[P];
+    for (int p = 0; p < P; p++) {
+        if (!make_bot("schwer", BOT_FOR_SOLO, &seats[p])) return 2;
+        seats[p].bot.sp.time_ms = ms;
+        seats[p].bot.sp.threads = 1;
+    }
+    static Sim sim;
+    for (int i = 0; i < count; i++) {
+        uint64_t seed = seed0 + (uint64_t)i;
+        for (int swap = 0; swap < 2; swap++) {
+            Rng rng[MAX_PLAYERS];
+            seat_rngs(seed, P, rng);
+            RuleConfig cfg = rule_config_default(P);
+            uint64_t fd = seed;
+            sim_init(&sim, &cfg, (int)(splitmix64_next(&fd) % (uint64_t)P), seed, (1u << P) - 1);
+            while (!game_is_over(&sim.g)) {
+                if (!sim_start_round(&sim)) return 1;
+                while (!round_is_over(&sim.r)) {
+                    int p = sim.r.current;
+                    bool sliced = (p % 2) == swap;
+                    Action a = sliced ? choose_sliced(&seats[p], &sim.r, &sim.info[p], &rng[p], hurry)
+                                      : seatbot_choose(&seats[p], &sim.r, &sim.info[p], &rng[p]);
+                    if (!round_is_legal(&sim.r, a) || !sim_step(&sim, a, NULL)) return 1;
+                }
+                sim_finish_round(&sim);
+            }
+            printf("%llu %d", (unsigned long long)seed, swap);
+            for (int p = 0; p < P; p++) printf(" %d", sim.g.points[p]);
+            printf("\n");
+            fflush(stdout);
+        }
+    }
+    return 0;
+}
+
 static int cmd_golden(int rounds) {
     static const char *const LABELS[4] = {"heuristik", "such100", "netz", "such100+wert+prior"};
     static const char *const SPECS[4] = {"heuristik", "such:samples=100", "netz", "such:samples=100"};
@@ -278,6 +402,8 @@ int main(int argc, char **argv) {
     if (argc == 5 && !strcmp(argv[1], "messen")) return cmd_points(argv[2], atoi(argv[3]), strtoull(argv[4], NULL, 10), true);
     if (argc == 3 && !strcmp(argv[1], "golden")) return cmd_golden(atoi(argv[2]));
     if (argc == 5 && !strcmp(argv[1], "welten")) return cmd_worlds(atof(argv[2]), atoi(argv[3]), strtoull(argv[4], NULL, 10));
+    if (argc == 6 && !strcmp(argv[1], "staerke")) return cmd_strength(atof(argv[2]), argv[3], strtoull(argv[4], NULL, 10), atoi(argv[5]));
+    if (argc == 6 && !strcmp(argv[1], "eile")) return cmd_hurry(atof(argv[2]), atoi(argv[3]), strtoull(argv[4], NULL, 10), argv[5]);
     fprintf(stderr, "Verwendung: siehe Kopf von wasm/vergleich.c\n");
     return 2;
 }

@@ -258,6 +258,102 @@ TEST(thinking_time_of_the_hard_level_is_bounded, "P-10") {
     CHECK(capped >= API_BEDENKZEIT_MAX - 5 && capped < 5000);
 }
 
+static void checksum(char hex[65]) { api_zustand_pruefsumme(hex); }
+
+/* --- Suche in Scheiben (P-12) ------------------------------------------------------------------------------------------------ */
+
+/* Bot-Zug über api_bot_begin und api_bot_slice (Scheiben zu 1 ms); `hurry`: ab der zweiten Scheibe beeilen. *searched: mit Suche. */
+static const char *sliced_bot_step(int zeit_ms, bool hurry, int *searched) {
+    const char *r = api_bot_begin(zeit_ms);
+    if (has(r, "\"rechnet\":true")) ++*searched;
+    for (int k = 0; ok(r) && has(r, "\"rechnet\":true"); k++) r = api_bot_slice(1, hurry && k > 0);
+    return r;
+}
+
+TEST(bot_moves_in_slices_equal_bot_step_with_a_fixed_number_of_worlds, "P-12") {
+    load_test_models();
+    /* Feste Weltzahl mit Prior und Wertnetz (Testmodelle): dieselbe Partie, ob am Stück, in Scheiben oder in Scheiben mit beeilen. */
+    int games = (int)test_n(24, 4), searched = 0, mismatch = 0;
+    for (int g = 0; g < games; g++) {
+        char cfg[200];
+        snprintf(cfg, sizeof cfg, "{\"spieler\":%d,\"mensch\":%d,\"seed\":%d,\"stufen\":\"such:samples=%d,threads=1\"}", 3 + g % 4, g % 3,
+                 9100 + g, g % 2 ? 24 : 70);
+        char ref[65] = "", hex[65];
+        for (int mode = 0; mode < 3; mode++) {
+            CHECK(ok(api_new_game(cfg)));
+            Rng human;
+            rng_seed(&human, 77 + (uint64_t)g);
+            for (int n = 0; n < 80 && !g_game.over; n++) {
+                if (to_move() == g_game.human) {
+                    int ids[MAX_LEGAL_ACTIONS];
+                    int k = legal_ids(ids);
+                    CHECK(k > 0 && ok(api_apply(ids[rng_below(&human, (uint64_t)k)])));
+                } else {
+                    CHECK(ok(mode == 0 ? api_bot_step(0) : sliced_bot_step(0, mode == 2, &searched)));
+                }
+            }
+            checksum(hex);
+            if (mode == 0) memcpy(ref, hex, sizeof ref);
+            else if (strcmp(ref, hex)) mismatch++;
+        }
+    }
+    printf("    %d Partien je dreimal, %d Bot-Züge in Scheiben: %d Abweichungen\n", games, searched, mismatch);
+    CHECK_EQ_INT(mismatch, 0);
+    CHECK(searched > games * 2 * 15);
+}
+
+TEST(hurry_ends_a_timed_search_early, "P-12") {
+    load_test_models();
+    /* Stufe schwer mit 1500 ms: nach 100 ms beeilen; der Zug kommt deutlich vor dem Ende der Bedenkzeit. */
+    CHECK(ok(api_new_game("{\"spieler\":4,\"seed\":21,\"stufen\":\"schwer\"}")));
+    SeatBot strong[MAX_PLAYERS];
+    memcpy(strong, g_game.bots, sizeof strong);
+    char err[200];
+    for (int p = 1; p < 4; p++) CHECK(bot_create("heuristik", BOT_FOR_SOLO, &g_game.bots[p], err, sizeof err));
+    while (!(g_game.sim.r.round == 6 && g_game.sim.r.phase == PHASE_BIDDING && to_move() != g_game.human)) {
+        if (to_move() == g_game.human) {
+            int ids[MAX_LEGAL_ACTIONS];
+            CHECK(legal_ids(ids) > 0 && ok(api_apply(ids[0])));
+        } else {
+            CHECK(ok(api_bot_step(0)));
+        }
+    }
+    memcpy(g_game.bots, strong, sizeof strong);
+    int actions = g_game.act_n;
+    struct timespec a, b, c;
+    clock_gettime(CLOCK_MONOTONIC, &a);
+    const char *r = api_bot_begin(1500);
+    CHECK(has(r, "\"rechnet\":true"));
+    CHECK(error_code(api_bot_begin(1500), "suche_laeuft"));
+    CHECK(error_code(api_bot_step(0), "suche_laeuft"));
+    double t = 0;
+    for (;;) {
+        clock_gettime(CLOCK_MONOTONIC, &b);
+        t = (double)(b.tv_sec - a.tv_sec) * 1e3 + (double)(b.tv_nsec - a.tv_nsec) / 1e6;
+        if (t >= 100) break;
+        r = api_bot_slice(25, 0);
+        CHECK(has(r, "\"rechnet\":true"));
+        CHECK(field(r, "welten", -1) >= 0);
+    }
+    int slices = 0;
+    do { r = api_bot_slice(25, 1); slices++; } while (has(r, "\"rechnet\":true"));
+    clock_gettime(CLOCK_MONOTONIC, &c);
+    double after = (double)(c.tv_sec - b.tv_sec) * 1e3 + (double)(c.tv_nsec - b.tv_nsec) / 1e6;
+    printf("    beeilen nach %.0f ms: Zug %.1f ms später (%d Scheiben)\n", t, after, slices);
+    CHECK(ok(r) && has(r, "\"ereignisse\":"));
+    CHECK_EQ_INT(g_game.act_n, actions + 1);
+    CHECK(t + after < 1000);
+    CHECK(error_code(api_bot_slice(25, 0), "keine_suche"));
+    /* Eine neue Partie verwirft eine laufende Suche. */
+    CHECK(ok(api_new_game("{\"spieler\":3,\"seed\":5,\"mensch\":1,\"stufen\":\"such:samples=500,threads=1\"}")));
+    r = api_bot_begin(0);
+    CHECK(has(r, "\"rechnet\":true"));
+    CHECK(ok(api_new_game("{\"spieler\":3,\"seed\":5,\"mensch\":1,\"stufen\":\"leicht\"}")));
+    CHECK(error_code(api_bot_slice(25, 0), "keine_suche"));
+    r = api_bot_begin(0);   /* leicht: ohne Suche, Antwort wie api_bot_step */
+    CHECK(ok(r) && has(r, "\"ereignisse\":") && !has(r, "rechnet"));
+}
+
 /* --- Spielstand (P-11) ------------------------------------------------------------------------------------------------------ */
 
 /* Der Spielstand aus api_export (Inhalt von "stand") als eigene Kopie. */
@@ -271,7 +367,7 @@ static char *export_stand(void) {
     return s;
 }
 
-static void checksum(char hex[65]) { api_zustand_pruefsumme(hex); }
+
 
 /* Ein Schritt der Partie: Mensch wählt zufällig unter den legalen Aktionen, sonst zieht der Bot. false nach dem Ende. */
 static bool step(Rng *human) {
@@ -650,6 +746,8 @@ int main(void) {
     RUN(legal_lists_types_texts_and_the_blocked_bid);
     RUN(sha256_matches_the_known_value);
     RUN(thinking_time_of_the_hard_level_is_bounded);
+    RUN(bot_moves_in_slices_equal_bot_step_with_a_fixed_number_of_worlds);
+    RUN(hurry_ends_a_timed_search_early);
     RUN(import_rejects_manipulated_saves);
     RUN(size_of_a_save_after_a_long_game);
     RUN(import_does_not_recompute_bot_moves);

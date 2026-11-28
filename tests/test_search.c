@@ -1,6 +1,7 @@
 /* Such-Engine (S-10 … S-19): Legalität, Determinismus, Plausibilität, Ansage-Verteilung, Zeitbudget. */
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "bots/bot.h"
 #include "bots/heuristic.h"
@@ -420,6 +421,117 @@ TEST(ismcts_is_deterministic_and_legal_in_all_phases, "S-40/S-11") {
     }
 }
 
+/* Ergebnis bitgleich (ohne die gemessenen Zeiten). */
+static bool same_bits(const SearchResult *a, const SearchResult *b) {
+    if (a->n != b->n || a->best != b->best || a->worlds != b->worlds || a->trivial != b->trivial || a->has_tricks != b->has_tricks ||
+        a->has_prior != b->has_prior || a->excluded != b->excluded)
+        return false;
+    if (memcmp(a->rank, b->rank, sizeof a->rank) || memcmp(&a->sampler, &b->sampler, sizeof a->sampler)) return false;
+    for (int i = 0; i < a->n; i++) {
+        const SearchActionStat *x = &a->act[i], *y = &b->act[i];
+        if (!action_equal(x->action, y->action) || x->worlds != y->worlds || memcmp(&x->mean, &y->mean, sizeof x->mean) ||
+            memcmp(&x->se, &y->se, sizeof x->se) || memcmp(&x->gap, &y->gap, sizeof x->gap) || memcmp(&x->gap_se, &y->gap_se, sizeof x->gap_se) ||
+            memcmp(x->tricks, y->tricks, sizeof x->tricks))
+            return false;
+    }
+    return true;
+}
+
+/* In Scheiben gerechnet: kürzeste Scheiben (eine endet nach jedem Bündel); `hurry`: nach der ersten Scheibe beeilen. */
+static bool decide_sliced(const SearchParams *p, const InfoState *is, bool hurry, SearchResult *r, int *slices) {
+    SearchJob *j = search_begin(p, is);
+    if (!j) return false;
+    *slices = 0;
+    while (!search_step(j, 1e-9)) {
+        if (hurry && *slices == 0) search_hurry(j);
+        ++*slices;
+    }
+    return search_end(j, r);
+}
+
+TEST(search_in_slices_is_bit_identical_with_a_fixed_number_of_worlds, "S-20") {
+    /* Zufallsrunden mit 3–6 Spielern und höchstens 5 Karten (alle Entscheidungsarten, kurze Rollouts), 2000 Entscheidungen im vollen
+     * Umfang (make check, wasm/test.sh), 300 in make test: feste Weltzahl (Bündel zu 64, 2 Bündel), dazu Zeitbudget, das nie abläuft, mit Höchstzahl 32 (Bündel zu 8). Je
+     * Entscheidung Ziel, Ansage-Gewichtung, Racing, Rollout-Zufall und paired zufällig; beeilen darf bei fester Weltzahl nichts ändern.
+     * Beeilen mit Zeitbudget = Suche mit der Untergrenze als Höchstzahl (dieselben Bündel). */
+    SearchResult *a = malloc(sizeof *a), *b = malloc(sizeof *b);
+    int want = (int)test_n(2000, 300);
+    int decisions = 0, timed = 0, hurried = 0, differ = 0, slices_total = 0;
+    long kinds[8] = {0};
+    for (uint64_t g = 0; decisions < want; g++) {
+        Rng rng, crng;
+        rng_seed(&rng, 0x51CE0000ULL + g);
+        rng_seed(&crng, 0xC0FFEEULL ^ g);
+        RuleConfig cfg;
+        int round, dealer;
+        fuzz_config(&rng, &cfg, &round, &dealer);
+        int cap = rounds_for_players(cfg.players);
+        round = 1 + (int)rng_below(&rng, (uint64_t)(cap < 5 ? cap : 5));
+        RoundState s;
+        CHECK(round_init(&s, &cfg, round, dealer, &rng) == SETUP_OK);
+        InfoState info[MAX_PLAYERS];
+        for (int p = 0; p < cfg.players; p++) CHECK(infostate_from_round(&info[p], &s, p));
+        while (!round_is_over(&s)) {
+            int cur = s.current;
+            Action legal[MAX_LEGAL_ACTIONS];
+            int nl = round_legal_actions(&s, legal);
+            if (nl > 1) {
+                SearchParams P = search_params_default();
+                P.threads = 1;
+                P.seed = (g << 8 | (uint64_t)decisions) | 1;
+                if (rng_below(&crng, 4) == 0) P.objective = SEARCH_RELATIVE;
+                if (rng_below(&crng, 5) == 0) P.weight_bids = true;
+                if (rng_below(&crng, 3) == 0) P.rollout_eps = 0.1;
+                if (rng_below(&crng, 4) == 0) P.race_z = 0;
+                P.paired = rng_below(&crng, 2) == 0;
+                bool is_timed = rng_below(&crng, 3) == 0;
+                if (is_timed) { /* Zeitbudget, das nie abläuft: dann entscheidet die Höchstzahl, deterministisch */
+                    P.samples = 0;
+                    P.time_ms = 1e12;
+                    P.min_samples = 8;
+                    P.max_samples = 32;
+                    P.hurry_samples = 16;
+                    timed++;
+                } else {
+                    P.samples = 80;
+                }
+                int sl = 0;
+                CHECK(search_decide(&P, &info[cur], a));
+                CHECK(decide_sliced(&P, &info[cur], !is_timed, b, &sl));
+                slices_total += sl;
+                if (!same_bits(a, b)) differ++;
+                if (is_timed) { /* beeilen nach der ersten Scheibe: endet nach 16 Welten wie eine Suche mit Höchstzahl 16 */
+                    SearchParams Q = P;
+                    Q.max_samples = 16;
+                    CHECK(search_decide(&Q, &info[cur], a));
+                    CHECK(decide_sliced(&P, &info[cur], true, b, &sl));
+                    if (!same_bits(a, b) || b->worlds != 16) differ++;
+                    hurried++;
+                }
+                kinds[s.phase]++;
+                decisions++;
+            }
+            Action act = legal[nl == 1 ? 0 : (int)rng_below(&rng, (uint64_t)nl)];
+            RoundEvent ev;
+            round_apply_ev(&s, act, &ev);
+            for (int p = 0; p < cfg.players; p++) {
+                RoundEvent view;
+                event_view_for(&ev, p, &view);
+                CHECK(infostate_observe(&info[p], &view));
+            }
+        }
+    }
+    printf("    %d Entscheidungen (%d mit Zeitbudget, davon %d auch beeilt), %d Scheiben: %d Abweichungen; Phasen:", decisions, timed, hurried,
+           slices_total, differ);
+    for (int k = 0; k < 8; k++)
+        if (kinds[k]) printf(" %s %ld;", phase_name(k), kinds[k]);
+    printf("\n");
+    CHECK_EQ_INT(differ, 0);
+    CHECK(slices_total >= decisions);   /* jede Suche hatte mindestens zwei Scheiben */
+    free(a);
+    free(b);
+}
+
 int main(void) {
     RUN(search_answers_are_legal_for_all_eight_decision_kinds);
     RUN(search_is_deterministic_for_any_thread_count);
@@ -437,5 +549,6 @@ int main(void) {
     RUN(realistic_rollout_bids_equal_the_real_heuristic_bid);
     RUN(ismcts_finds_the_same_plausible_moves);
     RUN(ismcts_is_deterministic_and_legal_in_all_phases);
+    RUN(search_in_slices_is_bit_identical_with_a_fixed_number_of_worlds);
     return test_report();
 }

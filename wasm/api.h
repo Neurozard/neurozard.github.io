@@ -37,6 +37,14 @@ const char *api_apply(int aktion);
  * „schwer“ für diese Entscheidung, begrenzt auf API_BEDENKZEIT_MIN … API_BEDENKZEIT_MAX; 0 = Minimum. Andere Bots übergehen sie. */
 const char *api_bot_step(int zeit_ms);
 
+/* Derselbe Zug wie api_bot_step, aber in Scheiben: api_bot_begin startet ihn. Ist er ohne Suche entschieden (andere Stufe, keine Wahl,
+ * Phase der Heuristik), kommt die Antwort von api_bot_step. Sonst {"rechnet": true, "welten": n}; dann api_bot_slice, bis die Antwort
+ * von api_bot_step kommt. Jede Scheibe rechnet ganze Bündel von Welten, bis `scheibe_ms` um ist (0 = bis zum Ende). `beeilen` ≠ 0:
+ * Die Suche endet, sobald die Untergrenze an Welten (search_hurry_min) erreicht ist; mit fester Weltzahl wirkt das nicht. Mit fester
+ * Weltzahl ist der Zug bitgleich mit api_bot_step. api_new_game, api_import und das Laden der Modelle verwerfen eine laufende Suche. */
+const char *api_bot_begin(int zeit_ms);
+const char *api_bot_slice(int scheibe_ms, int beeilen);
+
 /* Ereignisse ab Nummer `n` (0 = alle der Partie). */
 const char *api_events_since(int n);
 

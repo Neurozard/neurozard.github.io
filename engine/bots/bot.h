@@ -64,6 +64,12 @@ const char *bot_names_text(void);
 /* Eine Entscheidung des Platzes treffen (Orakel bekommt `truth`, andere ignorieren sie). */
 Action seatbot_choose(SeatBot *b, const RoundState *truth, const InfoState *is, Rng *rng);
 
+/* Dieselbe Entscheidung wie seatbot_choose, bei `such` aber in Scheiben (search_step, search_hurry; siehe bots/search.h).
+ * Liefert die laufende Suche oder NULL; bei NULL steht die Aktion schon in *now (anderer Bot, Heuristik-Phase, keine Suche möglich).
+ * seatbot_end beendet die Suche (gibt sie frei) und liefert die Aktion. Mit fester Weltzahl gleich seatbot_choose. */
+SearchJob *seatbot_begin(SeatBot *b, const RoundState *truth, const InfoState *is, Rng *rng, Action *now);
+Action seatbot_end(SearchJob *j, const InfoState *is);
+
 /* Anzeigename, z. B. „Heuristik“, „Zufall“, „Orakel“, „Such“. */
 const char *bot_display_name(const char *name);
 /* Kurzer Anzeigename mit Parametrisierung: „Heuristik“, „Such 400“, „Such 200 rel Gew“, „ISMCTS 200“. */

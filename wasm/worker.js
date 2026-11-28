@@ -18,6 +18,60 @@ const setup = (async () => {
 let engine = null;
 let api = null;
 
+// Suche der Stufe „schwer“ in Scheiben: Zwischen zwei Scheiben gibt der Worker die Ereignisschleife frei und nimmt Nachrichten an.
+// 25 ms: Eine Scheibe endet erst nach einem ganzen Bündel von Welten (unter 1 ms, gemessen p5 13 Welten/ms); „beeilen“ wartet
+// höchstens das Ende der laufenden Scheibe ab. Eine Pause kostet weniger als 0,1 ms.
+const SCHEIBE_MS = 25;
+let suche = null;   // {beeilen, seit, fertig}: die laufende Suche
+
+// Pause ohne die Mindestwartezeit von setTimeout (4 ms bei verschachtelten Aufrufen). Im Browser eine Nachricht an sich selbst; sie
+// reiht sich hinter schon eingetroffene Nachrichten der Seite ein. Node arbeitet die Nachrichten eines Ports dagegen in einem Zug ab
+// (bis zu 1000), dort ließe die Pause nichts durch: setImmediate kommt nach den eingetroffenen Nachrichten.
+let pause;
+if (inBrowser) {
+  const kanal = new MessageChannel();
+  const geweckt = [];
+  kanal.port1.onmessage = () => geweckt.shift()();
+  pause = () => new Promise((weiter) => {
+    geweckt.push(weiter);
+    kanal.port2.postMessage(0);
+  });
+} else {
+  pause = () => new Promise((weiter) => setImmediate(weiter));
+}
+
+async function botStep(msg) {
+  const t = performance.now();
+  let r = call('bot_begin', msg.zeitMs | 0);
+  let scheiben = 0;
+  if (r.ok && r.rechnet) {
+    let fertig;
+    const s = { beeilen: false, seit: 0, fertig: new Promise((f) => { fertig = f; }) };
+    suche = s;
+    try {
+      while (r.ok && r.rechnet) {
+        await pause();
+        r = call('bot_slice', SCHEIBE_MS, s.beeilen ? 1 : 0);
+        scheiben++;
+      }
+    } finally {
+      suche = null;
+      fertig();
+    }
+    if (s.beeilen) r.nachBeeilenMs = performance.now() - s.seit;
+  }
+  r.scheiben = scheiben;
+  r.dauerMs = performance.now() - t;
+  return r;
+}
+
+function beeile() {
+  if (suche && !suche.beeilen) {
+    suche.beeilen = true;
+    suche.seit = performance.now();
+  }
+}
+
 function call(name, ...args) {
   return JSON.parse(api[name](...args));
 }
@@ -114,6 +168,8 @@ async function startEngine(dateien) {
     legal: engine.cwrap('api_legal', s, []),
     apply: engine.cwrap('api_apply', s, [n]),
     bot_step: engine.cwrap('api_bot_step', s, [n]),
+    bot_begin: engine.cwrap('api_bot_begin', s, [n]),
+    bot_slice: engine.cwrap('api_bot_slice', s, [n, n]),
     events_since: engine.cwrap('api_events_since', s, [n]),
     export: engine.cwrap('api_export', s, []),
     import: engine.cwrap('api_import', s, [s]),
@@ -183,12 +239,7 @@ async function handle(msg) {
     case 'state': return call('state');
     case 'legal': return call('legal');
     case 'apply': return call('apply', msg.aktion | 0);
-    case 'botStep': {
-      const t = performance.now();
-      const r = call('bot_step', msg.zeitMs | 0);
-      r.dauerMs = performance.now() - t;
-      return r;
-    }
+    case 'botStep': return botStep(msg);
     case 'events': return call('events_since', msg.n | 0);
     case 'export': return call('export');
     case 'import': return call('import', typeof msg.stand === 'string' ? msg.stand : JSON.stringify(msg.stand ?? null));
@@ -197,7 +248,16 @@ async function handle(msg) {
 }
 
 function onMessage(msg) {
-  setup.then(() => handle(msg)).then(
+  if (msg.typ === 'beeilen') {
+    const rechnet = suche !== null;
+    beeile();
+    port.postMessage({ id: msg.id, antwort: { protokoll: 1, ok: true, rechnet } });
+    return;
+  }
+  // Andere Nachrichten warten, bis eine laufende Suche fertig ist, und beschleunigen sie wie „beeilen“.
+  const vorher = suche ? suche.fertig : null;
+  beeile();
+  setup.then(() => vorher).then(() => handle(msg)).then(
     (antwort) => port.postMessage({ id: msg.id, antwort }),
     (e) => {
       const code = e instanceof Ladefehler ? 'laden' : 'intern';

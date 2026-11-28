@@ -63,6 +63,8 @@ export class Tisch {
   private tafel: { art: 'runde'; e: Rundenende; letzte: boolean } | { art: 'ende' } | null = null;
   private antworte: ((aktion: number) => void) | null = null;
   private weiter: (() => void) | null = null;
+  // Ein Bot-Zug ist bei der Engine in Arbeit; „Weiter“ lässt die Suche dann mit den bisher gerechneten Welten entscheiden.
+  private rechnet = false;
   private frei = 0;
   private beendet = false;
   private abbrecher = new Set<() => void>();
@@ -183,7 +185,8 @@ export class Tisch {
         this.male();
         // Die Suche darf so lange rechnen, wie die Anzeige ohnehin noch steht; die Engine begrenzt den Wert.
         const zeitMs = Math.max(0, Math.round(this.frei - Date.now()));
-        const zug = await this.rufe<Zug>({ typ: 'botStep', zeitMs });
+        this.rechnet = true;
+        const zug = await this.rufe<Zug>({ typ: 'botStep', zeitMs }).finally(() => { this.rechnet = false; });
         await this.sichere();
         await this.zeige(zug, false);
       }
@@ -606,6 +609,7 @@ export class Tisch {
           onclick: () => {
             this.frei = 0;
             this.weiter?.();
+            if (this.rechnet) void this.engine.sende({ typ: 'beeilen' });
           },
         }, 'Weiter')));
     } else if (this.legal.aktionen.some((a) => a.typ === 'ansage')) {

@@ -8,6 +8,11 @@ Zusätzlich gegenüber dem Hauptstand:
   kein Dateisystem.
 - `core/omp_shim.h` ersetzt OpenMP in Builds ohne Threads (WebAssembly).
 - Browser-Schnittstelle `wasm/api.c` mit Web Worker.
+- Suche in Scheiben (`search_begin`, `search_step`, `search_hurry`, `search_end` in `bots/search.h`; `seatbot_begin`/`seatbot_end`;
+  `api_bot_begin`/`api_bot_slice`): Der Worker nimmt zwischen zwei Scheiben Nachrichten an, „Weiter“ lässt die Suche mit den bis
+  dahin gerechneten Welten entscheiden (mindestens `eile`, Standard 150 Welten). `search_decide` ist jetzt Beginn, eine Scheibe ohne
+  Zeitgrenze und Ende; eine Scheibe endet nur zwischen zwei Bündeln. Mit fester Weltzahl sind die Entscheidungen deshalb bitgleich
+  mit und ohne Scheiben (Golden-Hashes unverändert), beeilen wirkt dort nicht. Spielstärke mit Zeitbudget: siehe `wasm/PROTOKOLL.md`.
 
 Geändert:
 
