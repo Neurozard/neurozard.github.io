@@ -115,12 +115,9 @@ for (const [format, [width, height]] of Object.entries(FORMATE)) {
         if (runde === 1) await foto(`${p}ansage-runde1`);
         if (runde >= 6) await foto(`${p}ansage`);
         if (runde === (spieler === 6 ? 10 : spieler === 3 ? 20 : 15)) await foto(`${p}ansage-letzte`);
-        if (await page.getByTestId('gesperrt').count() && runde >= 4) {
-          const gesperrt = Number((await page.getByTestId('gesperrt').textContent()).match(/\d+/)[0]);
-          for (let i = Number(await page.getByTestId('zahl').textContent()); i < gesperrt; i++) await klick('mehr');
-          await foto(`${p}ansage-gesperrt`);
-        }
-        while (await page.getByTestId('ansagen').isDisabled()) await klick('mehr');
+        if (await page.getByTestId('gesperrt').count() && runde >= 4) await foto(`${p}ansage-gesperrt`);
+        await page.locator('.zahlen button:not(.haupt):enabled').first().click();
+        if (runde >= 6) await foto(`${p}ansage-gewaehlt`);
         await klick('ansagen');
       } else {
         const karte = page.locator('.hand button.karte:not(.gedimmt)').first();
@@ -161,7 +158,10 @@ for (const [format, [width, height]] of Object.entries(FORMATE)) {
     else if (await page.getByTestId('dialog').count()) {
       await page.getByTestId('option').first().click();
       if (await page.getByTestId('bestaetigen').count()) await klick('bestaetigen');
-    } else if (await page.getByTestId('ansagen').count()) await klick('ansagen');
+    } else if (await page.getByTestId('ansagen').count()) {
+      await page.locator('.zahlen button:not(.haupt):enabled').first().click();
+      await klick('ansagen');
+    }
     else if (await page.getByTestId('spielen').count()) {
       await page.locator('.hand button.karte:not(.gedimmt)').first().click();
       await klick('spielen');
@@ -182,8 +182,10 @@ for (const [format, [width, height]] of Object.entries(FORMATE)) {
       } else if (a === 'ansage') {
         // So viele Stiche, wie hohe Karten auf der Hand sind.
         const ziel = await page.evaluate(staerken).then((k) => k.filter((x) => x.wert >= 20 || x.wert === 13 || x.wert === 12).length);
-        for (let i = 0; i < ziel && await page.getByTestId('mehr').isEnabled(); i++) await klick('mehr');
-        if (await page.getByTestId('ansagen').isDisabled()) await klick(await page.getByTestId('mehr').isEnabled() ? 'mehr' : 'weniger');
+        const wahl = page.locator('.zahlen button:not(.haupt):enabled');
+        const werte = (await wahl.allTextContents()).map(Number);
+        const naechste = werte.reduce((a, b) => (Math.abs(b - ziel) < Math.abs(a - ziel) ? b : a));
+        await wahl.nth(werte.indexOf(naechste)).click();
         await klick('ansagen');
       } else {
         // Fehlen Stiche, die stärkste Karte, sonst die schwächste.

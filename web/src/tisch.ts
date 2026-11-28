@@ -53,7 +53,7 @@ export class Tisch {
   // Durch die Weitergabe erhaltene Karte, in der Hand markiert.
   private erhalten: number | null = null;
   private handWahl: number | null = null;
-  private ansageWert = 0;
+  private ansageWahl: number | null = null;
   private dialog: Auswahl | null = null;
   private dialogWahl: number | null = null;
   // Gesetzt, solange ein entschiedener Stich liegen bleibt; dann ist niemand am Zug.
@@ -78,9 +78,11 @@ export class Tisch {
   private stand = { runde: h('strong', { 'data-testid': 'runde' }), summe: h('span', { 'data-testid': 'summe' }), trumpf: h('div', { class: 'trumpf-feld' }) };
   // Zellen des Blocks je Sitz; sie bleiben stehen, damit eine neue Karte genau einmal hereingleitet.
   private spalten: Record<'kopf' | 'ansage' | 'stiche' | 'lage' | 'punkte' | 'slot', HTMLElement>[] = [];
-  private groesse = new ResizeObserver(() => {
-    if (this.teile.hand.isConnected && !this.tafel) this.maleHand();
-  });
+  private groesse = new ResizeObserver(() => requestAnimationFrame(() => {
+    if (this.teile.hand.isConnected && !this.tafel) this.male();
+  }));
+  // Hochkant: die Fläche der Hand, einmal je Runde und Fenstergröße bestimmt.
+  private flaeche: { fuer: string; hoehe: number; karte: number } | null = null;
 
   constructor(private ziel: HTMLElement, private engine: Engine, private opt: Optionen) {}
 
@@ -189,12 +191,10 @@ export class Tisch {
   }
 
   private frage(legal: Legal): Promise<number> {
-    this.handWahl = this.dialogWahl = null;
+    this.handWahl = this.ansageWahl = this.dialogWahl = null;
     // Alles, was weder Ansage noch Ausspielen ist, wird als Entscheidung mit eigenem Feld gezeigt.
     const sonst = legal.aktionen.filter((a) => a.typ !== 'karte' && a.typ !== 'ansage');
     this.dialog = sonst.length ? { titel: TITEL[sonst[0].typ] ?? 'Deine Entscheidung', aktionen: sonst, abbrechbar: false } : null;
-    const ansagen = legal.aktionen.filter((a) => a.typ === 'ansage').map((a) => a.wert!);
-    this.ansageWert = ansagen.length ? Math.min(...ansagen) : 0;
     const zug = this.zugText(legal);
     if (zug) this.meldung = this.notiz ? `${this.notiz} ${zug}` : zug;
     return new Promise((fertig, fehler) => {
@@ -202,7 +202,7 @@ export class Tisch {
       this.abbrecher.add(ende);
       this.antworte = (id) => {
         this.antworte = this.legal = this.dialog = null;
-        this.handWahl = this.dialogWahl = null;
+        this.handWahl = this.ansageWahl = this.dialogWahl = null;
         this.abbrecher.delete(ende);
         this.male();   // die Auswahl verschwindet sofort, auch wenn die Engine noch rechnet
         fertig(id);
@@ -386,11 +386,14 @@ export class Tisch {
           zeile('Stich', 'slot'))),
       h('div', { class: 'randnotiz' }));
     ersetze(t.status,
-      h('div', { class: 'stand' }, this.stand.runde, this.stand.summe),
+      h('div', { class: 'stand' }, this.stand.runde, this.stand.summe,
+        h('span', { 'data-testid': 'gegner' }, `gegen ${gegnerName(this.opt.stufe)}`)),
       this.stand.trumpf,
       h('nav', { 'aria-label': 'Spielmenü' }, ...this.opt.knoepfe()));
     ersetze(this.ziel, h('div', { class: 'tisch' }, t.status, t.mitte, t.meldung, t.handeln, t.hand, t.entscheidung));
+    this.groesse.disconnect();
     this.groesse.observe(t.hand);
+    this.groesse.observe(t.hand.parentElement!);
     this.male();
   }
 
@@ -401,13 +404,29 @@ export class Tisch {
     }
     if (!this.teile.status.isConnected) return;
     const entscheidet = Boolean(this.antworte && this.dialog);
-    this.teile.status.parentElement!.classList.toggle('entscheidet', entscheidet);
+    const tisch = this.teile.status.parentElement!;
+    tisch.classList.toggle('entscheidet', entscheidet);
+    tisch.classList.toggle('ansagt', Boolean(this.antworte && this.legal?.aktionen.some((a) => a.typ === 'ansage')));
+    this.messeZahlen(tisch);
     this.maleStatus();
     this.maleBlock();
     this.maleMeldung();
     this.maleHandeln();
     this.maleEntscheidung();
     this.maleHand();
+  }
+
+  // Raster der Ansage: so viele Spalten wie Platz ist; der Bestätigungsknopf füllt den Rest der letzten Reihe oder eine
+  // eigene. Die Höhe gilt für die ganze Runde, damit beim Wechsel der Spielphase nichts springt.
+  private messeZahlen(tisch: HTMLElement): void {
+    const anzahl = this.z.runde + 1;
+    const spalten = Math.max(1, Math.floor((this.teile.handeln.clientWidth + RASTER) / (KLEINSTE + RASTER)));
+    const frei = (spalten - (anzahl % spalten)) % spalten;
+    const spanne = frei >= 2 ? frei : spalten;
+    const reihen = Math.ceil(anzahl / spalten) + (frei >= 2 ? 0 : 1);
+    tisch.style.setProperty('--spalten', String(spalten));
+    tisch.style.setProperty('--spanne', String(spanne));
+    tisch.style.setProperty('--zahlen', `${reihen * (KLEINSTE + RASTER) - RASTER}px`);
   }
 
   private maleTafel(): void {
@@ -465,7 +484,8 @@ export class Tisch {
             ...angabe('Spieler', String(spieler)),
             ...angabe('Runden', String(runden)),
             ...angabe('Datum', new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }))),
-          h('p', {}, 'Neurozard · Modell spezialist-v1'),
+          // Der Lehrling spielt nach Faustregeln, nur die anderen beiden mit dem Modell.
+          h('p', {}, `Neurozard · ${this.opt.stufe === 'leicht' ? 'ohne neuronales Netz' : 'Modell spezialist-v1'}`),
           h('p', {}, 'neurozard.github.io'))),
       h('div', { class: 'z-knoepfe' },
         h('button', { type: 'button', class: 'haupt', 'data-testid': 'neu', onclick: this.opt.nochmal }, 'Neue Partie'),
@@ -589,7 +609,7 @@ export class Tisch {
           },
         }, 'Weiter')));
     } else if (this.legal.aktionen.some((a) => a.typ === 'ansage')) {
-      ersetze(ziel, ...this.maleAnsage(this.legal));
+      ersetze(ziel, this.maleAnsage(this.legal));
     } else {
       const gesperrt = this.z.hand.some((k) => !this.aktionenZu(k.name).length);
       const farbe = this.z.stich.farbe;
@@ -603,31 +623,38 @@ export class Tisch {
     }
   }
 
-  private maleAnsage(legal: Legal): HTMLElement[] {
-    const werte = [...legal.aktionen.map((a) => a.wert!), ...legal.gesperrt.map((g) => g.wert)];
-    const hoechste = Math.max(...werte);
-    const wert = this.ansageWert;
-    const aktion = legal.aktionen.find((a) => a.wert === wert);
-    const schritt = (um: number, zeichen: string, name: string) => h('button', {
-      type: 'button', class: 'schritt', 'aria-label': name, 'data-testid': name, 'data-fokus': `ansage-${name}`,
-      disabled: wert + um < 0 || wert + um > hoechste,
-      onclick: () => {
-        this.ansageWert += um;
-        this.male();
-      },
-    }, zeichen);
-    return [
-      h('p', { class: 'zeile' }, ...legal.gesperrt.map((g) => h('span', { 'data-testid': 'gesperrt' },
-        h('s', {}, String(g.wert)), ` ist gesperrt: Die Summe wäre genau ${this.z.runde}.`))),
-      h('div', { class: 'ansage', role: 'group', 'aria-label': 'Ansage', 'data-testid': 'ansage' },
-        schritt(-1, '−', 'weniger'),
-        h('output', { class: aktion ? 'ansagezahl' : 'ansagezahl gesperrt', 'data-testid': 'zahl', 'aria-live': 'polite' }, String(wert)),
-        schritt(1, '+', 'mehr'),
+  // Antippen markiert die Zahl; noch einmal antippen oder der Knopf sagt sie an.
+  private maleAnsage(legal: Legal): HTMLElement {
+    const zahlen = [
+      ...legal.aktionen.map((a) => ({ wert: a.wert!, aktion: a as Aktion | null })),
+      ...legal.gesperrt.map((g) => ({ wert: g.wert, aktion: null })),
+    ].sort((a, b) => a.wert - b.wert);
+    const gewaehlt = legal.aktionen.find((a) => a.id === this.ansageWahl);
+    const gesperrt = legal.gesperrt.map((g) => g.wert).join(', ');
+    return h('div', { class: 'ansage', role: 'group', 'aria-label': 'Ansage', 'data-testid': 'ansage' },
+      h('p', { class: 'frage' }, gesperrt ? `Deine Ansage? ${gesperrt} geht nicht: Summe wäre ${this.z.runde}.` : 'Wie viele Stiche machst du?'),
+      h('div', { class: 'zahlen' },
+        ...zahlen.map(({ wert, aktion }) => h('button', {
+          type: 'button',
+          class: aktion ? (aktion.id === this.ansageWahl ? 'gewaehlt' : '') : 'gesperrt',
+          'aria-pressed': aktion ? String(aktion.id === this.ansageWahl) : undefined,
+          'aria-label': aktion ? aktion.text : `${wert} ist gesperrt`,
+          'data-testid': aktion ? undefined : 'gesperrt',
+          'data-fokus': `ansage-${wert}`,
+          disabled: !aktion,
+          onclick: () => {
+            if (this.ansageWahl === aktion!.id) this.antworte?.(aktion!.id);
+            else {
+              this.ansageWahl = aktion!.id;
+              this.male();
+            }
+          },
+        }, String(wert))),
         h('button', {
           type: 'button', class: 'haupt', 'data-testid': 'ansagen', 'data-fokus': 'ansagen',
-          disabled: !aktion, onclick: () => this.antworte?.(aktion!.id),
-        }, aktion ? aktion.text : `${wert} ist gesperrt`)),
-    ];
+          disabled: !gewaehlt, onclick: () => this.antworte?.(gewaehlt!.id),
+        }, gewaehlt ? gewaehlt.text : 'Zahl wählen',
+        !gewaehlt && gesperrt ? h('small', {}, `${gesperrt} gesperrt`) : null)));
   }
 
   // Entscheidungen: Was ist passiert, was wählst du, was folgt. Die Hand darunter bleibt sichtbar.
@@ -739,14 +766,39 @@ export class Tisch {
     }
   }
 
+  // Hochkant liegt die Hand am unteren Rand und ist nur so hoch, wie ihre Karten zu Rundenbeginn brauchen; der freie Platz
+  // bleibt zwischen Block und Meldung. Die Höhe gilt für die ganze Runde, damit Meldung und Aktion stehen bleiben.
+  private handFlaeche(breite: number, polster: number): { hoehe: number; karte: number } {
+    const t = this.teile;
+    const tisch = t.hand.parentElement!;
+    const hoehe = (el: Element | null) => (el as HTMLElement).offsetHeight;
+    const block = hoehe(t.mitte.querySelector('.block'));
+    const fuer = `${this.z.runde} ${tisch.clientWidth} ${tisch.clientHeight} ${block}`;
+    if (this.flaeche?.fuer !== fuer) {
+      const stil = getComputedStyle(tisch);
+      const mitte = block + hoehe(t.mitte.querySelector('.randnotiz')) + parseFloat(getComputedStyle(t.mitte).rowGap);
+      const belegt = hoehe(t.status) + mitte + hoehe(t.meldung) + hoehe(t.handeln) + 4 * parseFloat(stil.rowGap);
+      const frei = tisch.clientHeight - parseFloat(stil.paddingBottom) - belegt - polster;
+      const a = ordne(gruppen(this.z.hand, this.z.trumpf), breite, frei);
+      const reihen = Math.max(1, a.reihen.length);
+      this.flaeche = { fuer, hoehe: reihen * a.hoehe + (reihen - 1) * LUECKE, karte: a.hoehe };
+    }
+    // Immer setzen: Nach einer Rundentafel steht der Tisch neu im Dokument.
+    tisch.style.setProperty('--handhoehe', `${this.flaeche.hoehe + polster}px`);
+    return this.flaeche;
+  }
+
   private maleHand(): void {
     const ziel = this.teile.hand;
     const spielt = Boolean(this.antworte && !this.dialog && this.legal?.aktionen.some((a) => a.typ === 'karte'));
     const weitergabe = this.antworte && this.dialog && waehltKarten(this.dialog) ? this.dialog : null;
     const stil = getComputedStyle(ziel);
     const breite = ziel.clientWidth - parseFloat(stil.paddingLeft) - parseFloat(stil.paddingRight);
-    const hoehe = ziel.clientHeight - parseFloat(stil.paddingTop) - parseFloat(stil.paddingBottom);
-    const anordnung = ordne(gruppen(this.z.hand, this.z.trumpf), breite, hoehe);
+    const polster = parseFloat(stil.paddingTop) + parseFloat(stil.paddingBottom);
+    const flaeche = matchMedia(QUER).matches
+      ? { hoehe: ziel.clientHeight - polster, karte: HOECHSTE }
+      : this.handFlaeche(breite, polster);
+    const anordnung = ordne(gruppen(this.z.hand, this.z.trumpf), breite, flaeche.hoehe, flaeche.karte);
     ziel.style.setProperty('--kartenbreite', `${anordnung.breite}px`);
     ziel.style.setProperty('--kartenhoehe', `${anordnung.hoehe}px`);
     ersetze(ziel, ...anordnung.reihen.map((reihe) => h('div', { class: 'reihe' }, ...reihe.map(({ k, neueGruppe }) => {
@@ -773,8 +825,9 @@ export class Tisch {
         },
       });
       if (neueGruppe) knopf.classList.add('neue-gruppe');
-      if (anordnung.hoehe < 64) knopf.classList.add('flach');
+      if (anordnung.hoehe < 70) knopf.classList.add('flach');
       if (anordnung.hoehe < 54) knopf.classList.add('winzig');
+      if (anordnung.hoehe >= 92 && anordnung.breite >= 62) knopf.classList.add('weit');
       if (aktion) knopf.setAttribute('data-testid', 'option');
       if (spielt && !moeglich) {
         knopf.classList.add('gedimmt');
@@ -784,7 +837,8 @@ export class Tisch {
       const durch = this.z.werwolf === this.z.mensch && k.id === this.z.trumpfkarte?.id ? 'den Werwolf'
         : k.id === this.erhalten ? 'die Weitergabe' : null;
       if (durch) {
-        knopf.classList.add('neu');
+        // Zahl und Zeichen nebeneinander, damit „neu“ darüber Platz hat.
+        knopf.classList.add('neu', 'flach');
         knopf.setAttribute('aria-label', `${kartenText(k)}, neu durch ${durch}`);
         knopf.append(h('span', { class: 'neu-wort' }, 'neu'));
       }
@@ -793,9 +847,14 @@ export class Tisch {
   }
 }
 
+const RASTER = 4;
 const LUECKE = 3;
 const GRUPPENABSTAND = 8;
 const KLEINSTE = 44;
+const BREITESTE = 76;
+const HOECHSTE = 112;
+// Dieselbe Bedingung wie für das Querformat in stil.css.
+const QUER = '(orientation: landscape) and (min-width: 640px)';
 
 interface Platz {
   k: Karte;
@@ -803,7 +862,7 @@ interface Platz {
 }
 
 // Eine Reihe je Gruppe. Reicht die Höhe nicht (viele Karten, quer), teilen sich benachbarte Gruppen eine Reihe.
-function ordne(teile: Karte[][], breite: number, hoehe: number): { reihen: Platz[][]; breite: number; hoehe: number } {
+function ordne(teile: Karte[][], breite: number, hoehe: number, hoechste = HOECHSTE): { reihen: Platz[][]; breite: number; hoehe: number } {
   const jeReihe = Math.max(1, Math.floor((breite + LUECKE) / (KLEINSTE + LUECKE)));
   const hoechstens = Math.max(1, Math.floor((hoehe + LUECKE) / (KLEINSTE + LUECKE)));
   const inReihen = (karten: Platz[]) => Array.from({ length: Math.ceil(karten.length / jeReihe) },
@@ -826,9 +885,10 @@ function ordne(teile: Karte[][], breite: number, hoehe: number): { reihen: Platz
     reihen.splice(beste.i, 2, beste.reihe);
   }
   const breiteste = Math.min(...reihen.map((r) =>
-    (breite - (r.length - 1) * LUECKE - r.filter((p) => p.neueGruppe).length * GRUPPENABSTAND) / r.length), 60);
-  const hoch = Math.min((hoehe - (reihen.length - 1) * LUECKE) / Math.max(1, reihen.length), 76);
-  return { reihen, breite: Math.max(KLEINSTE, Math.floor(breiteste)), hoehe: Math.max(KLEINSTE, Math.floor(hoch)) };
+    (breite - (r.length - 1) * LUECKE - r.filter((p) => p.neueGruppe).length * GRUPPENABSTAND) / r.length), BREITESTE);
+  const hoch = Math.max(KLEINSTE, Math.floor(Math.min((hoehe - (reihen.length - 1) * LUECKE) / Math.max(1, reihen.length), hoechste)));
+  // Hohe Karten werden mit der Höhe breiter; niedrige behalten die Breite, die ihr Text braucht.
+  return { reihen, breite: Math.max(KLEINSTE, Math.floor(Math.min(breiteste, Math.max(60, hoch * 0.8)))), hoehe: hoch };
 }
 
 function zeigeRegel(k: Karte): void {

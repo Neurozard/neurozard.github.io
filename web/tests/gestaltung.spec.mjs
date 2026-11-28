@@ -43,12 +43,31 @@ function waechter() {
     w.phasen.add(phase);
     w.mess++;
     // Feste Bereiche stehen in jeder Phase an derselben Stelle.
+    const ansagt = tisch.classList.contains('ansagt');
     for (const name of ['status', 'mitte', 'meldung', 'handeln', 'hand']) {
       const r = rechteck(tisch.querySelector(`.${name}`));
-      const lage = [r.x, r.y, r.width, r.height].map(Math.round).join(' ');
-      w.lagen[name] ??= lage;
-      if (w.lagen[name] !== lage) melde(`${phase}: .${name} springt von ${w.lagen[name]} auf ${lage}`);
       if (!innen(r, fenster)) melde(`${phase}: .${name} ragt aus dem Fenster`);
+      // Während der Ansage reicht das Feld über die Meldung; sein unterer Rand bleibt.
+      if (ansagt && name === 'handeln') continue;
+      const lage = [r.x, r.y, r.width, r.height].map(Math.round).join(' ');
+      // Die Statuszeile steht die ganze Partie. Hand und Aktion stehen je Runde, hochkant auch Block und Meldung.
+      const jeRunde = ['handeln', 'hand'].includes(name) || (name !== 'status' && innerHeight > innerWidth);
+      const schluessel = jeRunde ? `${name} ${runde}` : name;
+      w.lagen[schluessel] ??= lage;
+      if (w.lagen[schluessel] !== lage) melde(`${phase}: .${name} springt von ${w.lagen[schluessel]} auf ${lage}`);
+    }
+    const ansage = tisch.querySelector('.ansage');
+    if (ansage && rechteck(ansage).top < rechteck(tisch.querySelector('.meldung')).top - 0.5) {
+      melde(`${runde}: Ansage reicht in den Block`);
+    }
+    // Hochkant liegt die Hand am unteren Rand, der freie Platz zwischen Block und Meldung.
+    if (innerHeight > innerWidth) {
+      if (Math.abs(rechteck(tisch.querySelector('.hand')).bottom - innerHeight) > 1) melde(`${runde}: Hand nicht am unteren Rand`);
+      const karten = [...tisch.querySelectorAll('.hand button')];
+      const unterste = Math.max(...karten.map((k) => rechteck(k).bottom));
+      if (karten.length && !karten.some((k) => k.getAnimations().length) && unterste < innerHeight - 14) {
+        melde(`${runde}: ${Math.round(innerHeight - unterste)} px unter der Hand`);
+      }
     }
     const entscheidet = tisch.classList.contains('entscheidet');
     for (const el of tisch.querySelectorAll(entscheidet ? '.status, .entscheidung, .hand' : '.status, .mitte, .meldung, .handeln, .hand')) {
@@ -75,8 +94,9 @@ function waechter() {
     const haupt = tisch.querySelector('[data-testid=spielen], [data-testid=ansagen], [data-testid=weiter]');
     if (haupt) {
       const unten = Math.round(rechteck(haupt).bottom);
-      w.lagen.haupt ??= unten;
-      if (Math.abs(w.lagen.haupt - unten) > 1) melde(`${phase}: Hauptknopf springt von ${w.lagen.haupt} auf ${unten}`);
+      const schluessel = `haupt ${runde}`;
+      w.lagen[schluessel] ??= unten;
+      if (Math.abs(w.lagen[schluessel] - unten) > 1) melde(`${phase}: Hauptknopf springt von ${w.lagen[schluessel]} auf ${unten}`);
     }
   };
   new MutationObserver(pruefe).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
@@ -210,11 +230,9 @@ test('Kontraste aller Text- und Hintergrundfarben; Gold ist nie Textfarbe', asyn
   // Gesperrte Zahl und markierte Karte
   await starte(page);
   await spieleBis(page, async (art) => art === 'ansage' && (await page.getByTestId('gesperrt').count()) > 0);
-  const gesperrt = Number((await page.getByTestId('gesperrt').textContent()).match(/\d+/)[0]);
-  while (Number(await page.getByTestId('zahl').textContent()) < gesperrt) await page.getByTestId('mehr').click();
-  while (Number(await page.getByTestId('zahl').textContent()) > gesperrt) await page.getByTestId('weniger').click();
-  await expect(page.getByTestId('ansagen')).toBeDisabled();
   await ernte('Gesperrte Ansage');
+  await page.locator('.zahlen button:not(.haupt):enabled').first().click();
+  await ernte('Gewählte Ansage');
   await page.goto('/?pause=0');
   await ernte('Start mit angefangener Partie');
 
@@ -286,7 +304,8 @@ for (const [breite, hoehe] of [[360, 800], [412, 915], [800, 360]]) {
         const CHARAKTER = { leicht: 'Lehrling', mittel: 'Taktiker' };
         await expect(blatt.locator('dd')).toHaveText([`5 × ${CHARAKTER[stufe]} (${stufe})`, '6', '10', datum]);
         const pflicht = [blatt.locator('.z-name'), page.getByTestId('ergebnis'), blatt.locator('tbody tr'), blatt.locator('dd'),
-          blatt.getByText('Neurozard · Modell spezialist-v1'), blatt.getByText('neurozard.github.io'), blatt];
+          blatt.getByText(stufe === 'leicht' ? 'Neurozard · ohne neuronales Netz' : 'Neurozard · Modell spezialist-v1'),
+          blatt.getByText('neurozard.github.io'), blatt];
         expect(await page.evaluate(() => scrollY)).toBe(0);
         for (const ort of pflicht) {
           expect(await ort.count()).toBeGreaterThan(0);
@@ -309,7 +328,116 @@ for (const [breite, hoehe] of [[360, 800], [412, 915], [800, 360]]) {
   });
 }
 
+const STUFEN = [
+  ['leicht', 'Lehrling (leicht)', 'Neurozard · ohne neuronales Netz'],
+  ['mittel', 'Taktiker (mittel)', 'Neurozard · Modell spezialist-v1'],
+  ['schwer', 'Neurozard (schwer)', 'Neurozard · Modell spezialist-v1'],
+];
+
+// Eine Partie bis zur letzten Rundentafel; danach gilt der Spielstand nacheinander als Partie jeder Stufe.
+for (const [breite, hoehe] of [[360, 800], [800, 360]]) {
+  test.describe(`Stufen ${breite}×${hoehe}`, () => {
+    test.use(telefon(breite, hoehe));
+    test('Statuszeile nennt den Gegner ohne mehr Höhe; das Zertifikat nennt das Modell nur, wenn eines spielt', async ({ page }) => {
+      await starte(page, { spieler: 6 });
+      await page.getByTestId('ansage').waitFor();
+      const status = page.locator('.status');
+      const zeile = (await status.boundingBox()).height;
+      expect(zeile).toBe(breite > hoehe ? 44 : 52);
+      let tafeln = 0;
+      await spieleBis(page, (art) => art === 'rundenende' && ++tafeln === 10);
+      const stand = await page.evaluate(() => JSON.parse(localStorage.getItem('neurozard.spielstand')));
+      for (const [stufe, gegner, modell] of STUFEN) {
+        await page.evaluate((s) => localStorage.setItem('neurozard.spielstand', JSON.stringify(s)), { ...stand, stufe });
+        await page.goto('/?pause=0');
+        await page.getByTestId('fortsetzen').click();
+        await page.getByTestId('naechste').click();
+        const blatt = page.getByTestId('spielende');
+        await expect(blatt.getByText(modell, { exact: true })).toBeInViewport({ ratio: 1 });
+        await expect(blatt.getByText(/spezialist-v1/)).toHaveCount(stufe === 'leicht' ? 0 : 1);
+        await expect(page.getByTestId('ergebnis')).toContainText(gegner);
+        await expect(blatt.getByText('neurozard.github.io')).toBeInViewport({ ratio: 1 });
+        // Neue Partie dieser Stufe: Gegner einmal in der Statuszeile, auch neben den längsten Angaben.
+        await page.getByTestId('neu').click();
+        await page.getByTestId('ansage').waitFor();
+        await expect(page.getByText(`gegen ${gegner}`)).toHaveCount(1);
+        await expect(status.getByTestId('gegner')).toHaveText(`gegen ${gegner}`);
+        const eng = await status.evaluate((s) => {
+          s.querySelector('[data-testid=runde]').textContent = 'Runde 20 von 20';
+          s.querySelector('[data-testid=summe]').textContent = 'Angesagt 21 von 20';
+          const trumpf = s.querySelector('.trumpf-feld .trumpf');
+          trumpf.className = 'trumpf';
+          trumpf.textContent = 'wird gewählt';
+          const teile = [...s.children].map((k) => k.getBoundingClientRect());
+          return {
+            hoehe: s.getBoundingClientRect().height,
+            // 1 px Spiel wie beim Tisch: quer ragen die 44-px-Knöpfe in die Trennlinie.
+            passt: s.scrollWidth <= s.clientWidth && s.scrollHeight <= s.clientHeight + 1,
+            ueberschneidet: teile.some((r, i) => i > 0 && r.left < teile[i - 1].right - 0.5),
+          };
+        });
+        expect(eng, stufe).toEqual({ hoehe: zeile, passt: true, ueberschneidet: false });
+        await pruefeSchrift(page);
+      }
+    });
+  });
+}
+
+// Jede Kartenart als neue Karte in allen Größen, die die Hand vergibt.
+test('die „neu“-Markierung überschneidet sich auf keiner Karte mit Zahl, Zeichen oder Name', async ({ page }) => {
+  await starte(page);
+  await page.getByTestId('ansage').waitFor();
+  const befunde = await page.evaluate(() => {
+    const arten = {
+      zahl: ['farbe-gelb zahl', '<span class="ecke"><b>13</b><span>β</span></span><span class="fuss">Gelb</span>'],
+      zauberer: ['weiss gross', '<b>W</b><span class="fuss">Zauberer</span>'],
+      bombe: ['weiss sonder', '<span class="zeichen">∅</span><b class="titel">Bombe</b>'],
+      wandler: ['weiss sonder', '<span class="zeichen">≈</span><b class="titel">Ge\u00adstalt\u00adwand\u00adler</b>'],
+    };
+    const befunde = [];
+    const reihe = document.querySelector('.hand .reihe');
+    for (const [breite, hoehe] of [[44, 44], [46, 50], [52, 56], [60, 66], [60, 80], [62, 92], [76, 112]]) {
+      for (const [art, [klasse, inhalt]] of Object.entries(arten)) {
+        const k = document.createElement('button');
+        k.className = `karte ${klasse} neu flach${hoehe < 54 ? ' winzig' : ''}${hoehe >= 92 ? ' weit' : ''}`;
+        k.dataset.karte = art === 'wandler' ? 'Gestaltwandler' : art;
+        k.innerHTML = `${inhalt}<span class="neu-wort">neu</span>`;
+        reihe.replaceChildren(k);
+        k.style.setProperty('width', `${breite}px`);
+        k.style.setProperty('height', `${hoehe}px`);
+        const rand = k.getBoundingClientRect();
+        const teile = [...k.querySelectorAll('.ecke b, .ecke > span, .fuss, .neu-wort, .zeichen, .titel, .gross > b, :scope > b')]
+          .filter((t, i, alle) => t.checkVisibility() && alle.indexOf(t) === i)
+          .map((t) => ({ name: t.textContent, r: t.getBoundingClientRect() }));
+        for (const [i, a] of teile.entries()) {
+          if (a.r.top < rand.top - 0.5 || a.r.bottom > rand.bottom + 0.5) befunde.push(`${art} ${breite}×${hoehe}: ${a.name} ragt heraus`);
+          for (const b of teile.slice(i + 1)) {
+            const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+            const y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+            if (x > 1 && y > 1) befunde.push(`${art} ${breite}×${hoehe}: ${a.name} und ${b.name} um ${y.toFixed(1)} px`);
+          }
+        }
+      }
+    }
+    return befunde;
+  });
+  expect(befunde).toEqual([]);
+});
+
 // --- Bedienung -------------------------------------------------------------------------------------------------------
+
+test('alles beginnt mit etwas Abstand zum oberen Rand; der Anzeiger „am Zug“ ist rundum gerahmt', async ({ page }) => {
+  const oben = (ort) => ort.evaluate((el) => el.getBoundingClientRect().top);
+  await page.goto('/?seed=1&pause=0');
+  expect(await oben(page.locator('#kopf button').first())).toBeGreaterThanOrEqual(18);
+  await page.getByTestId('starten').click();
+  await page.getByTestId('ansage').waitFor();
+  expect(await oben(page.locator('.status'))).toBeGreaterThanOrEqual(14);
+  const spalte = page.locator('.block .dran');
+  const schatten = await spalte.evaluateAll((z) => z.map((el) => getComputedStyle(el).boxShadow.match(/inset/g).length));
+  // Kopf und Ablage: drei Seiten, dazwischen links und rechts.
+  expect(schatten).toEqual([3, 2, 2, 2, 2, 3]);
+});
 
 test('im Spiel nur „Regeln“ und „Menü“', async ({ page }) => {
   await starte(page);
@@ -341,19 +469,27 @@ test('Hand: eine Reihe je Farbe, Trumpf zuerst, Sonderkarten zuletzt', async ({ 
   });
 });
 
-test('Ansage mit − und +: die gesperrte Zahl ist sichtbar gesperrt', async ({ page }) => {
+test('Ansage per Direktwahl: alle Zahlen sichtbar, die gesperrte ist gesperrt', async ({ page }) => {
   await starte(page);
   await spieleBis(page, async (art) => art === 'ansage' && (await page.getByTestId('gesperrt').count()) > 0);
-  const zahl = page.getByTestId('zahl');
-  const gesperrt = (await page.getByTestId('gesperrt').textContent()).match(/\d+/)[0];
-  while (await page.getByTestId('weniger').isEnabled()) await page.getByTestId('weniger').click();
-  await expect(zahl).toHaveText('0');
-  while (await zahl.textContent() !== gesperrt) await page.getByTestId('mehr').click();
-  await expect(zahl).toHaveClass(/gesperrt/);
-  expect(await zahl.evaluate((z) => getComputedStyle(z).textDecorationLine)).toBe('line-through');
-  await expect(page.getByTestId('ansagen')).toBeDisabled();
-  await expect(page.getByTestId('ansagen')).toHaveText(`${gesperrt} ist gesperrt`);
+  const gesperrt = page.getByTestId('gesperrt');
+  const runde = Number((await page.getByTestId('runde').textContent()).split(' ')[1]);
+  const zahlen = page.locator('.zahlen button:not(.haupt)');
+  await expect(zahlen).toHaveText([...Array(runde + 1).keys()].map(String));
+  await expect(gesperrt).toBeDisabled();
+  expect(await gesperrt.evaluate((z) => getComputedStyle(z).textDecorationLine)).toBe('line-through');
+  const knopf = page.getByTestId('ansagen');
+  await expect(knopf).toBeDisabled();
+  await expect(knopf).toContainText(`${await gesperrt.textContent()} gesperrt`);
   await pruefeMasse(page);
+  // Erst markieren, dann bestätigen; ein zweiter Tipp auf dieselbe Zahl sagt sie an.
+  const erste = page.locator('.zahlen button:not(.haupt):enabled').first();
+  const wert = await erste.textContent();
+  await erste.click();
+  await expect(erste).toHaveAttribute('aria-pressed', 'true');
+  await expect(knopf).toHaveText(new RegExp(`^${wert} Stich`));
+  await erste.click();
+  await expect(page.getByTestId('ansage')).toHaveCount(0);
 });
 
 test('jede offene Karte erklärt sich; „Letzter Stich“ zeigt den vorigen Stich', async ({ page }) => {

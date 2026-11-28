@@ -33,12 +33,17 @@
   --schatten: #e2d3b1;
   --leise: #5c4f43;
   --kartenschrift: #fff9ec;
+
+  /* Luft zum oberen Rand, dazu der Bereich, den das Gerät selbst belegt */
+  --oben: 14px;
+  --kopfraum: calc(var(--oben) + env(safe-area-inset-top, 0px));
 }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
+  padding: var(--kopfraum) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
   background: var(--pergament);
   color: var(--tinte);
   font: 400 16px/1.4 'Fira Sans', system-ui, sans-serif;
@@ -139,17 +144,19 @@ body.im-spiel main { max-width: 960px; padding: 0; }
 .tisch {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 52px minmax(0, 1fr) 40px 100px var(--handhoehe);
+  grid-template-rows: 52px minmax(0, 1fr) 40px var(--handelnhoehe) var(--handhoehe, 120px);
   grid-template-areas: 'status' 'mitte' 'meldung' 'handeln' 'hand';
   row-gap: 4px;
-  --handhoehe: max(150px, min(290px, calc(100dvh - 462px)));
-  height: 100vh;
-  height: 100dvh;
+  /* Wächst nur in Runden, deren Ansagezahlen mehr Reihen brauchen; innerhalb einer Runde bleibt alles stehen. */
+  --handelnhoehe: max(76px, calc(var(--zahlen, 44px) - 20px));
+  height: calc(100vh - var(--kopfraum));
+  height: calc(100dvh - var(--kopfraum));
   overflow: hidden;
-  padding: 0 8px;
+  padding: 0 8px env(safe-area-inset-bottom, 0px);
 }
 .status { grid-area: status; display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; border-bottom: 2px solid var(--tinte); }
-.status .stand { display: flex; flex-direction: column; font-size: 13px; line-height: 1.3; white-space: nowrap; }
+.status .stand { display: flex; flex-direction: column; font-size: 12px; line-height: 1.25; white-space: nowrap; }
+.status .stand strong { font-size: 13px; }
 .status nav { flex: none; gap: 4px; }
 .status nav button { padding: 4px 6px; font-size: 14px; }
 .trumpf-feld { display: flex; align-items: center; gap: 4px; min-width: 0; line-height: 1.2; }
@@ -167,7 +174,7 @@ button.stapel { display: flex; justify-content: center; align-items: center; pad
 
 /* Anschreibeblock: eine Spalte je Spieler in Sitzfolge, die gespielte Karte darunter. */
 .mitte { grid-area: mitte; display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow: hidden; }
-.block { table-layout: fixed; margin: 0; line-height: 1.2; }
+.block { table-layout: fixed; border-collapse: separate; border-spacing: 0; margin: 0; line-height: 1.2; }
 .block th, .block td { overflow: hidden; padding: 1px 0; border: 0; text-align: center; vertical-align: middle; white-space: nowrap; }
 .block thead td { width: 42px; }
 .block thead th { padding-top: 3px; border-radius: 6px 6px 0 0; color: var(--tinte); font-size: 14px; }
@@ -179,9 +186,12 @@ button.stapel { display: flex; justify-content: center; align-items: center; pad
 .block .z-lage td { height: 18px; font-size: 12px; }
 .block .z-punkte td { height: 20px; border-top: 1px solid var(--schatten); font-size: 13px; }
 .block .z-slot > * { border-top: 2px solid var(--tinte); }
-.block .z-slot td { padding: 4px 1px 2px; vertical-align: top; }
-/* Am Zug: Spalte mit Gold hinterlegt und seitlich gerahmt. */
+.block .z-slot td { padding: 4px 1px 3px; vertical-align: top; }
+/* Am Zug: die ganze Spalte mit Gold hinterlegt und rundum geschlossen gerahmt. */
 .block .dran { background: var(--gold); box-shadow: inset 2px 0 var(--tinte), inset -2px 0 var(--tinte); }
+.block tr > .dran { border-top-color: transparent; }
+.block thead th.dran { border-radius: 8px 8px 0 0; box-shadow: inset 2px 0 var(--tinte), inset -2px 0 var(--tinte), inset 0 2px var(--tinte); }
+.block .z-slot td.dran { border-radius: 0 0 8px 8px; box-shadow: inset 2px 0 var(--tinte), inset -2px 0 var(--tinte), inset 0 -2px var(--tinte); }
 .ablage { display: flex; justify-content: center; white-space: normal; width: min(56px, 100%); height: 70px; margin: 0 auto; border: 1px dashed var(--leise); border-radius: 7px; }
 .ablage:not([data-karte='']) { border-color: transparent; }
 .ablage .karte { flex: none; width: calc(100% + 2px); height: 70px; min-width: 44px; margin: -1px; padding: 2px 1px; }
@@ -196,8 +206,8 @@ button.stapel { display: flex; justify-content: center; align-items: center; pad
 /* Die Karte rückt ein, damit ihr Rahmen auch in schmalen Spalten Platz hat. */
 .gewinnt .ablage .karte { width: max(44px, calc(100% - 6px)); margin: 0 auto; box-shadow: 0 0 0 3px var(--tinte); }
 .gewinnt .wort { font-weight: 700; }
-.randnotiz { min-height: 0; }
-.werwolf { margin: 0; font-size: 14px; font-weight: 700; }
+.randnotiz { height: 36px; }
+.werwolf { margin: 0; font-size: 14px; font-weight: 700; line-height: 1.25; }
 
 .meldung { grid-area: meldung; display: flex; flex-direction: column; justify-content: center; min-height: 0; overflow: hidden; font-size: 14px; line-height: 1.3; }
 .meldung p { margin: 0; }
@@ -209,12 +219,18 @@ button.stapel { display: flex; justify-content: center; align-items: center; pad
 .knopfzeile button { flex: none; height: 48px; }
 .knopfzeile button.haupt, .knopfzeile button.weiter { flex: 1; }
 
-.ansage { display: flex; align-items: center; gap: 6px; }
-.ansage .schritt { flex: none; width: 48px; height: 48px; padding: 0; font-size: 26px; line-height: 1; }
-.ansage .haupt { flex: 1; height: 48px; padding: 4px 6px; line-height: 1.2; }
-.ansagezahl { flex: none; display: flex; align-items: center; justify-content: center; width: 58px; height: 48px; border: 2px solid transparent; border-radius: 8px; font-size: 36px; font-weight: 700; line-height: 1; }
+/* Ansage: alle Zahlen zur Wahl. Das Feld wächst von unten über die Meldung. */
+.tisch.ansagt .meldung { visibility: hidden; }
+.tisch.ansagt .handeln { position: relative; overflow: visible; }
+.ansage { position: absolute; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; gap: 4px; }
+.ansage .frage { overflow: hidden; height: 20px; font-size: 14px; line-height: 20px; white-space: nowrap; }
+.zahlen { display: grid; grid-template-columns: repeat(var(--spalten), minmax(0, 1fr)); grid-auto-rows: 44px; gap: 4px; }
+.zahlen button { min-width: 0; padding: 0; font-size: 18px; font-weight: 700; }
+.zahlen .gewaehlt { background: var(--tinte); color: var(--pergament); }
 /* Die gesperrte Zahl: durchgestrichen im gestrichelten Rahmen auf dunklerem Grund. */
-.ansagezahl.gesperrt { border: 3px dashed var(--tinte); background: var(--schatten); text-decoration: line-through; text-decoration-thickness: 4px; }
+.zahlen button.gesperrt { border: 3px dashed var(--tinte); background: var(--schatten); color: var(--tinte); text-decoration: line-through; text-decoration-thickness: 3px; }
+.zahlen button.haupt { grid-column: span var(--spanne); width: auto; padding: 0 2px; font-size: 14px; line-height: 1.15; }
+.haupt small { display: block; font-size: 12px; font-weight: 400; }
 
 /* Entscheidungen liegen über Block, Meldung und Aktion; die Hand bleibt frei. */
 .entscheidung { display: none; }
@@ -238,13 +254,23 @@ button.stapel { display: flex; justify-content: center; align-items: center; pad
 .optionen button { padding: 4px; font-size: 15px; font-weight: 700; line-height: 1.2; }
 
 /* Hand: eine Reihe je Farbe, Maße setzt der Tisch passend zur Fläche. */
-.hand { grid-area: hand; display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow: hidden; padding: 6px 5px; }
+.hand { grid-area: hand; display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; min-height: 0; overflow: hidden; padding: 6px 5px; }
 .reihe { display: flex; justify-content: center; gap: 3px; }
 .hand .karte { flex: none; width: var(--kartenbreite); height: var(--kartenhoehe); }
 .hand .karte.neue-gruppe { margin-left: 8px; }
 .hand .karte.sonder { gap: 0; }
 .hand .karte.sonder .zeichen { font-size: 15px; }
 .hand .karte.sonder .band { font-size: 12px; padding: 0; }
+
+/* Große Handkarten: Zahl, Zeichen und Namen wachsen mit. */
+.karte.weit .ecke { top: 5px; left: 7px; }
+.karte.weit .ecke b { font-size: 28px; }
+.karte.weit .ecke span { font-size: 24px; }
+.karte.weit .fuss { bottom: 5px; font-size: 14px; }
+.karte.weit.gross b { font-size: 40px; }
+.karte.weit.sonder { gap: 4px; }
+.karte.weit.sonder .zeichen { font-size: 28px; }
+.karte.weit.sonder .titel { font-size: 13px; }
 
 /* Karten: nur Flächen, Text und Zeichen, mit feiner dunkler Kante. */
 .karte {
@@ -295,9 +321,9 @@ button.stapel { display: flex; justify-content: center; align-items: center; pad
 .karte.flach .ecke b { font-size: 18px; }
 .karte.flach .ecke span { font-size: 15px; }
 .karte.winzig.sonder .zeichen { display: none; }
+/* Der längste Name braucht auf niedrigen Karten die ganze Höhe. */
+.karte.flach.sonder[data-karte='Gestaltwandler'] .zeichen { display: none; }
 .karte.winzig.sonder:has(.band) .titel { display: none; }
-/* Auf niedrigen Karten rückt die Zahl unter das Wort „neu“. */
-.karte.flach.neu .ecke { top: 17px; }
 /* Auf schmalen oder niedrigen Karten stehen Zauberer und Narr nur mit ihrem Buchstaben. */
 .karte.gross { container-type: inline-size; }
 .karte.flach.gross .fuss { display: none; }
@@ -307,6 +333,27 @@ button.stapel { display: flex; justify-content: center; align-items: center; pad
 .zeichen { font-size: 18px; line-height: 1; }
 .band { align-self: stretch; border-radius: 3px; font-weight: 700; }
 .band:not([class*='farbe-']) { border: 1px solid var(--tinte); }
+
+/* Neue Karte: oben das Wort „neu“, darunter Zahl und Zeichen, unten der Farbname; auch niedrig ohne Überschneidung. */
+.karte.neu .neu-wort { top: 1px; right: 2px; left: 2px; border: 0; line-height: 12px; }
+.karte.neu .ecke { top: 15px; }
+.karte.neu .ecke b { font-size: 16px; }
+.karte.neu .ecke span { font-size: 14px; }
+.karte.neu .fuss { bottom: 1px; line-height: 13px; }
+.karte.neu.sonder, .karte.neu.gross { justify-content: center; padding-top: 14px; }
+.karte.neu.sonder .zeichen { display: none; }
+.karte.neu.sonder .titel { line-height: 1; }
+.karte.neu.gross b { font-size: 24px; }
+.karte.neu.winzig.sonder .titel { display: none; }
+.karte.neu.winzig.sonder .zeichen { display: block; }
+.karte.neu.winzig .ecke { top: 13px; }
+.karte.neu.winzig .ecke b { font-size: 14px; }
+.karte.neu.winzig .ecke span { font-size: 13px; }
+.karte.neu.winzig .fuss { bottom: 0; line-height: 12px; }
+.karte.neu.weit .ecke { top: 22px; }
+.karte.neu.weit .ecke b { font-size: 24px; }
+.karte.neu.weit .ecke span { font-size: 20px; }
+.karte.neu.weit .fuss { bottom: 5px; }
 
 .farbe-rot { background: var(--karte-rot); color: var(--kartenschrift); }
 .farbe-gelb { background: var(--karte-gelb); color: var(--tinte); }
@@ -402,7 +449,9 @@ dialog::backdrop { background: rgb(53 43 37 / 0.7); }
 
 /* Niedrige Fenster hochkant (Browserleisten): der Block rückt zusammen. */
 @media (orientation: portrait) and (max-height: 740px) {
-  .tisch { --handhoehe: max(150px, calc(100dvh - 470px)); }
+  .tisch { --handelnhoehe: max(76px, calc(var(--zahlen, 44px) - 44px)); }
+  .ansage .frage { display: none; }
+  .randnotiz { height: 34px; }
   .block .z-ansage td, .block .z-stiche td { height: 22px; font-size: 18px; }
   .ablage, .ablage .karte { height: 56px; }
   .ablage .karte { gap: 0; }
@@ -416,9 +465,11 @@ dialog::backdrop { background: rgb(53 43 37 / 0.7); }
 
 /* Quer: Status oben, Block und Stich links, Meldung, Aktion und Hand rechts. */
 @media (orientation: landscape) and (min-width: 640px) {
+  :root { --oben: 8px; }
   .tisch {
+    --handelnhoehe: max(48px, calc(var(--zahlen, 44px) - 32px));
     grid-template-columns: minmax(0, 43fr) minmax(0, 57fr);
-    grid-template-rows: 46px 32px 50px minmax(0, 1fr);
+    grid-template-rows: 44px 30px var(--handelnhoehe) minmax(0, 1fr);
     grid-template-areas: 'status status' 'mitte meldung' 'mitte handeln' 'mitte hand';
     column-gap: 10px;
     row-gap: 2px;
@@ -426,19 +477,20 @@ dialog::backdrop { background: rgb(53 43 37 / 0.7); }
   }
   .meldung { font-size: 13px; line-height: 1.2; }
   .status .stand { flex-direction: row; gap: 16px; font-size: 15px; }
-  .hand { padding: 5px 5px; }
+  .hand { justify-content: flex-start; padding: 5px 5px; }
   .tisch.entscheidet .entscheidung { grid-row: mitte-start / mitte-end; justify-content: center; font-size: 14px; }
   .mitte { padding-top: 2px; }
   /* Aktion in einer Zeile */
-  .handeln { flex-direction: row; align-items: center; }
+  /* Der Hauptknopf steht unten, wie der Bestätigungsknopf der Ansage. */
+  .handeln { flex-direction: row; align-items: flex-end; }
+  .handeln > .zeile { align-self: center; }
   .handeln > .zeile { flex: 1; min-width: 0; font-size: 13px; line-height: 1.2; }
   .handeln > .knopfzeile { flex: 0 0 auto; }
   .handeln button.haupt { width: auto; }
   .handeln > .knopfzeile .haupt, .handeln > .knopfzeile .weiter { flex: none; min-width: 130px; }
-  .handeln > .ansage { flex: 0 0 auto; }
-  .handeln > .ansage .haupt { width: 132px; flex: none; }
-  .knopfzeile button, .ansage .schritt, .ansage .haupt { height: 46px; }
-  .ansagezahl { height: 46px; width: 50px; font-size: 30px; }
+  .ansage .frage { display: none; }
+  .knopfzeile button { height: 46px; }
+  .randnotiz { height: auto; }
 
   .rundenblatt .status { height: 46px; }
   .rundenblatt .tafel { max-width: 560px; margin: 4px auto; padding: 6px 12px; }
@@ -446,13 +498,13 @@ dialog::backdrop { background: rgb(53 43 37 / 0.7); }
   .rundenblatt table { margin-bottom: 4px; font-size: 14px; line-height: 1.2; }
   .rundenblatt th, .rundenblatt td { padding: 2px 4px; }
 
-  .zertifikat { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'kopf tabelle' 'fuss tabelle'; align-content: center; gap: 8px 16px; max-width: 784px; min-height: calc(100dvh - 12px); margin: 6px auto; padding: 10px 14px; }
+  .zertifikat { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'kopf tabelle' 'fuss tabelle'; align-content: center; gap: 8px 16px; max-width: 784px; min-height: calc(100dvh - 12px - var(--kopfraum)); margin: 0 auto 6px; padding: 10px 14px; }
   .z-kopf { grid-area: kopf; align-self: end; }
   .zertifikat table { grid-area: tabelle; align-self: center; }
   .z-fuss { grid-area: fuss; align-self: start; }
   .z-knoepfe { max-width: 784px; }
 
-  body:not(.im-spiel) main { padding-top: 4px; padding-bottom: 4px; }
+  body:not(.im-spiel) main { padding-top: 2px; padding-bottom: 2px; }
   .start { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); grid-template-rows: repeat(5, auto) 1fr; column-gap: 20px; align-content: start; max-width: 840px; margin: 0 auto; padding: 8px 14px; }
   .start > * { grid-column: 1; }
   .start > h1 { margin-bottom: 4px; }

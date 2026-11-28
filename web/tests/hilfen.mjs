@@ -90,7 +90,7 @@ export async function klickeDurch(page, { runden = Infinity, beiSchritt } = {}) 
       if (await page.getByTestId('bestaetigen').count()) await page.getByTestId('bestaetigen').click();
     } else if (art === 'ansage') {
       bilanz.gesperrt += await page.getByTestId('gesperrt').count();
-      // Vorgewählt ist die kleinste erlaubte Zahl.
+      await page.locator('.zahlen button:not(.haupt):enabled').first().click();
       await page.getByTestId('ansagen').click();
       bilanz.ansagen++;
     } else {
