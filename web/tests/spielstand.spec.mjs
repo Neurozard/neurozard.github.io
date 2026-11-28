@@ -33,7 +33,7 @@ async function spieleZuEnde(page, runden) {
   expect(bilanz.runden).toBe(runden);
   await expect(page.getByTestId('spielende')).toBeVisible();
   expect(await gespeichert(page)).toBeNull();
-  await page.getByTestId('neu').click();
+  await page.getByTestId('zum-start').click();
   await expect(page.getByTestId('starten')).toBeVisible();
   await expect(page.getByTestId('gespeichert')).toHaveCount(0);
 }
@@ -46,11 +46,11 @@ test('mitten in einer Runde neu laden, fortsetzen und zu Ende spielen', async ({
   const stand = await gespeichert(page);
   expect(stand).toMatchObject({ runde: 3, runden: 10, spieler: 6, stufe: 'leicht', stand: { format: 1, preset: '25-jahre-hausregel' } });
   const vorher = await hand(page);
-  const stich = await page.locator('.stich figure').count();
-  await ladeUndSetzeFort(page, 'Runde 3 von 10, 6 Spieler, Stufe „leicht“');
+  const stich = await page.locator('.block .ablage .karte').count();
+  await ladeUndSetzeFort(page, 'Runde 3 von 10, 6 Spieler. Gegner: Lehrling (leicht).');
   await expect(page.getByTestId('spielen')).toBeVisible();
   expect(await hand(page)).toEqual(vorher);
-  await expect(page.locator('.stich figure')).toHaveCount(stich);
+  await expect(page.locator('.block .ablage .karte')).toHaveCount(stich);
   await spieleZuEnde(page, 8);
 });
 
@@ -90,14 +90,16 @@ test('„Neue Partie“ verwirft den Stand, „Beenden“ ebenso', async ({ page
   await klickeDurch(page, { runden: 1 });
   await page.goto('/?seed=1&pause=0');
   await expect(page.getByTestId('gespeichert')).toContainText('Runde 2 von 15, 4 Spieler');
-  page.once('dialog', (d) => d.accept());
   await page.getByTestId('neue-partie').click();
+  await page.getByTestId('ja').click();
+  await expect(page.getByTestId('starten')).toBeVisible();
   expect(await gespeichert(page)).toBeNull();
   await page.getByTestId('starten').click();
   await expect(page.getByTestId('runde')).toHaveText('Runde 1 von 15');
   await expect.poll(() => gespeichert(page)).not.toBeNull();
-  page.once('dialog', (d) => d.accept());
+  await page.getByTestId('menue').click();
   await page.getByTestId('beenden').click();
+  await page.getByTestId('ja').click();
   await expect(page.getByTestId('starten')).toBeVisible();
   expect(await gespeichert(page)).toBeNull();
   await page.reload();

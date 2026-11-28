@@ -7,8 +7,12 @@ const FARBNAMEN = { rot: 'Rot', gelb: 'Gelb', blau: 'Blau', gruen: 'Grün' };
 const gespeichert = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), SCHLUESSEL);
 const zustand = (page) => page.evaluate(() => window.mitschnitt.zustand);
 const ereignisse = (page) => page.evaluate(() => window.mitschnitt.ereignisse);
-const spielerZeilen = (page) => page.locator('.spieler tbody tr').evaluateAll((zeilen) => zeilen.map((z) =>
-  [...z.children].map((c) => c.textContent)));
+// Je Sitz aus dem Anschreibeblock: Kopf, Ansage, Stiche, Punkte.
+const spielerZeilen = (page) => page.evaluate(() => [...document.querySelectorAll('.block [data-feld=kopf]')].map((kopf) =>
+  [kopf.textContent, ...['ansage', 'stiche', 'punkte'].map((f) =>
+    document.querySelector(`.block [data-sitz="${kopf.dataset.sitz}"][data-feld=${f}]`).textContent)]));
+const spaltenKoepfe = (page) => page.locator('.block [data-feld=kopf]').evaluateAll((k) => k.map((s) =>
+  `${s.querySelector('.platz').textContent} ${s.querySelector('.name').textContent}`));
 
 // Merkt sich die letzte Antwort auf `state` und alle Ereignisse, so wie die Engine sie an die Oberfläche schickt.
 async function schneideMit(page) {
@@ -83,7 +87,7 @@ test('Nr. 3: Werwolf eines Bots – alte Trumpfkarte durchgestrichen, Meldung bi
     `^Bot ${werwolf} hat mit dem Werwolf (\\S+ )?${trumpfkarte.name}n? genommen\\. Trumpf jetzt: ${trumpfwort}\\.$`));
   await expect(alteKarte).toHaveAttribute('aria-label', trumpfkarte.name);
   expect(await alteKarte.evaluate((k) => getComputedStyle(k, '::after').backgroundImage)).toContain('gradient');
-  await expect(page.locator('.lage s')).toHaveText(trumpfkarte.name);
+  await expect(page.locator('button.stapel')).toHaveAccessibleName(`Aufgedeckt: ${trumpfkarte.name}, vom Werwolf genommen`);
   await pruefeMasse(page);
 
   let vorStich = 0;
@@ -127,7 +131,7 @@ test('Nr. 3: eigener Werwolf – Erklärung und markierte neue Karte', async ({ 
   await expect(neu).toHaveCount(1);
 });
 
-test('Nr. 4: Rundentafel nach Punkten mit Platz, Tischliste in Sitzfolge mit Platz', async ({ page }) => {
+test('Nr. 4: Rundentafel nach Punkten mit Platz, Block in Sitzfolge mit Platz', async ({ page }) => {
   await schneideMit(page);
   await starte(page, { spieler: 6 });
   let tafeln = 0;
@@ -146,8 +150,7 @@ test('Nr. 4: Rundentafel nach Punkten mit Platz, Tischliste in Sitzfolge mit Pla
     }
     if (art === 'ansage' && tafeln > 0) {
       const { punkte } = await zustand(page);
-      const namen = (await page.locator('.spieler tbody th').allTextContents()).map((t) => t.replace(/^→|Geber$/g, ''));
-      expect(namen).toEqual(punkte.map((_, p) => `${platz(punkte, p)}. ${name(p)}`));
+      expect(await spaltenKoepfe(page)).toEqual(punkte.map((_, p) => `${platz(punkte, p)}. ${name(p)}`));
       await pruefeMasse(page);
     }
     return false;
@@ -165,18 +168,19 @@ async function beobachteTisch(page) {
       if (!/^Stich an |gewinn(s?t) den Stich|^Bombe: Der Stich/.test(meldung)) return;
       const schluessel = `${document.querySelector('[data-testid=runde]').textContent} ${window.mitschnitt.ereignisse.filter((e) => e.typ === 'stich').length}`;
       if (window.stichenden.at(-1)?.schluessel === schluessel) return;
-      const sieger = document.querySelector('.stich figure.gewinnt');
+      const sieger = document.querySelector('.block td.gewinnt');
       window.stichenden.push({
         schluessel,
         meldung,
-        karten: document.querySelectorAll('.stich figure').length,
-        stiche: [...document.querySelectorAll('.spieler tbody tr')].map((z) => Number(z.children[2].textContent)),
-        dran: document.querySelectorAll('.spieler tr.dran, .spieler [aria-current]').length,
+        karten: document.querySelectorAll('.block .ablage .karte').length,
+        stiche: [...document.querySelectorAll('.block td[data-feld=stiche]')].map((z) => Number(z.textContent)),
+        dran: document.querySelectorAll('.block .dran, .block [aria-current]').length,
         handeln: document.querySelector('.handeln').textContent,
         sieger: sieger && {
-          text: sieger.querySelector('figcaption').textContent,
-          rahmen: getComputedStyle(sieger.querySelector('.karte')).outlineColor,
-          feld: getComputedStyle(sieger.querySelector('figcaption')).backgroundColor,
+          text: sieger.querySelector('.wort').textContent,
+          sitz: Number(sieger.dataset.sitz),
+          rahmen: getComputedStyle(sieger).boxShadow,
+          feld: getComputedStyle(sieger).backgroundColor,
         },
       });
     }).observe(document, { subtree: true, childList: true, characterData: true });
@@ -205,7 +209,7 @@ for (const spieler of [3, 6]) {
     }
     expect(enden.length).toBe(soll.length);
     expect(bomben).toBeGreaterThan(0);
-    const gold = 'rgb(255, 217, 102)';   // „am Zug“
+    const gold = 'rgb(194, 155, 75)';
     for (const [i, ist] of enden.entries()) {
       const s = soll[i];
       expect(ist.karten, ist.schluessel).toBe(spieler);
@@ -218,9 +222,11 @@ for (const spieler of [3, 6]) {
       } else {
         const wer = s.gewinner === 0 ? 'Du gewinnst' : `Bot ${s.gewinner} gewinnt`;
         expect(ist.meldung).toBe(`${wer} den Stich.`);
-        expect(ist.sieger.text).toBe(s.gewinner === 0 ? 'Du gewinnst' : `Bot ${s.gewinner} gewinnt`);
-        expect(ist.sieger.rahmen).not.toBe(gold);
-        expect(ist.sieger.feld).not.toBe(gold);
+        // Der Gewinner bekommt unter seiner Spalte Rahmen, Goldfläche und Wort.
+        expect(ist.sieger.sitz).toBe(s.gewinner);
+        expect(ist.sieger.text).toBe('gewinnt');
+        expect(ist.sieger.rahmen).toContain('inset');
+        expect(ist.sieger.feld).toBe(gold);
       }
     }
   });
@@ -303,8 +309,8 @@ test('Nr. 8: gesperrte Karten mit Grund, schwächer gedimmt und lesbar', async (
     const { stich } = await zustand(page);
     await expect(grund).toHaveText(`Du musst ${FARBNAMEN[stich.farbe]} bedienen.`);
     // Der Grund bleibt, wenn eine Karte markiert ist. (Die erste lässt `klickeDurch` danach markieren und spielen.)
-    if ((await page.locator('.hand button.karte:enabled').count()) > 1) {
-      await page.locator('.hand button.karte:enabled').last().click();
+    if ((await page.locator('.hand button.karte:not(.gedimmt)').count()) > 1) {
+      await page.locator('.hand button.karte:not(.gedimmt)').last().click();
       await expect(grund).toBeVisible();
       await expect(page.getByTestId('spielen')).toBeEnabled();
     }
@@ -324,17 +330,22 @@ test('Nr. 16: „Neue Partie“ fragt nach, bevor der Spielstand gelöscht wird'
   await starte(page);
   await klickeDurch(page, { runden: 1 });
   await page.goto('/?seed=1&pause=0');
-  const fragen = [];
-  page.once('dialog', (d) => {
-    fragen.push(d.message());
-    void d.dismiss();
-  });
+  // Ein Browserdialog käme hier nicht mehr vor.
+  page.on('dialog', () => { throw new Error('Browserdialog'); });
   await page.getByTestId('neue-partie').click();
-  expect(fragen).toEqual(['Die angefangene Partie verwerfen?']);
+  const frage = page.getByTestId('rueckfrage');
+  await expect(frage).toContainText('Die angefangene Partie (Runde 2 von 15) wird verworfen.');
+  await pruefeMasse(page);
+  await page.getByTestId('nein').click();
+  await expect(frage).toHaveCount(0);
   await expect(page.getByTestId('gespeichert')).toBeVisible();
-  expect(await gespeichert(page)).not.toBeNull();
-  page.once('dialog', (d) => d.accept());
+  // Auch die Escape-Taste behält die Partie.
   await page.getByTestId('neue-partie').click();
+  await page.keyboard.press('Escape');
+  await expect(frage).toHaveCount(0);
+  expect(await gespeichert(page)).not.toBeNull();
+  await page.getByTestId('neue-partie').click();
+  await page.getByTestId('ja').click();
   await expect(page.getByTestId('starten')).toBeVisible();
   expect(await gespeichert(page)).toBeNull();
 });

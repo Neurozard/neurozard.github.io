@@ -21,7 +21,7 @@ test('eine komplette Partie gegen drei Bots „leicht“', async ({ page, protok
   expect(bilanz.gesperrt).toBeGreaterThan(0);
   console.log(`  Dialoge: ${[...new Set(bilanz.dialoge)].join(' | ')}`);
   await expect(page.getByTestId('spielende')).toContainText('Sieg');
-  await page.getByTestId('neu').click();
+  await page.getByTestId('zum-start').click();
   await expect(page.getByTestId('starten')).toBeVisible();
   expect(protokoll.anfragen.some((u) => /\/wasm\/simd\/engine-[0-9a-f]{10}\.wasm$/.test(u))).toBe(true);
 });
@@ -56,18 +56,21 @@ test('Anzeige im Tempo, „Weiter“ kürzt ab, Seiten halten an, Beenden führt
   expect(gesehen.size).toBeGreaterThan(1);
   const stand = await meldung.textContent();
   for (const seite of ['regeln', 'info', 'datenschutz']) {
+    // Im Spiel stehen Info und Datenschutz im Menü.
+    if (seite !== 'regeln') await page.getByTestId('menue').click();
     await page.getByTestId(`seite-${seite}`).click();
     await expect(page.getByTestId('seite')).toBeVisible();
     await pruefeMasse(page);
     await page.getByTestId('schliessen').click();
   }
   await expect(meldung).toHaveText(stand);
-  page.once('dialog', (d) => d.accept());
+  await page.getByTestId('menue').click();
   await page.getByTestId('beenden').click();
+  await page.getByTestId('ja').click();
   await expect(page.getByTestId('starten')).toBeVisible();
   // Eine neue Partie läuft sauber an, obwohl die alte mitten im Warten beendet wurde.
   await page.getByTestId('starten').click();
-  await expect(page.getByTestId('meldung')).toContainText('Runde 1 von 15');
+  await expect(page.getByTestId('runde')).toHaveText('Runde 1 von 15');
 });
 
 test('zu sechst passt jeder Text auf seine Karte', async ({ page }) => {
@@ -83,7 +86,7 @@ test('die Kurzregel steht nur in der Beschreibung der gewählten Karte', async (
     beiSchritt: async (art) => {
       if (art !== 'spielen') return;
       for (const name of sonderkarten) {
-        const knopf = page.locator(`.hand button.karte[data-karte="${name}"]:enabled`);
+        const knopf = page.locator(`.hand button.karte[data-karte="${name}"]:not(.gedimmt)`);
         if (!(await knopf.count())) continue;
         await expect(knopf.locator('.titel')).toHaveText(new RegExp(name.split('').join('\u00ad?')));
         const aufKarte = (await knopf.textContent()).replaceAll('\u00ad', '');
@@ -91,7 +94,7 @@ test('die Kurzregel steht nur in der Beschreibung der gewählten Karte', async (
         await knopf.click();
         const beschreibung = page.getByTestId('beschreibung');
         await expect(beschreibung.locator('strong')).toHaveText(name);
-        await expect(beschreibung.locator('p')).not.toBeEmpty();
+        await expect(beschreibung.locator('span')).not.toBeEmpty();
         await pruefeSchrift(page);
         throw gefunden;
       }

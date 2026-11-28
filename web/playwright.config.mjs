@@ -12,8 +12,10 @@ export default defineConfig({
   reporter: 'list',
   use: { baseURL: 'http://localhost:4173' },
   projects: [
-    { name: '360x800', use: telefon(360, 800), testIgnore: /dist\.spec/ },
-    { name: '412x915', use: telefon(412, 915), testIgnore: /dist\.spec/ },
+    { name: '360x800', use: telefon(360, 800), testIgnore: /(dist|gestaltung)\.spec/ },
+    { name: '412x915', use: telefon(412, 915), testIgnore: /(dist|gestaltung)\.spec/ },
+    // Setzt seine Fenstergrößen selbst.
+    { name: 'formate', use: telefon(360, 800), testMatch: /gestaltung\.spec/ },
     { name: 'dist', testMatch: /dist\.spec/ },
   ],
   webServer: {

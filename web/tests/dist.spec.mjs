@@ -139,7 +139,7 @@ const fehlende = (zeichen) => SCHNITTE.flatMap((datei) => {
 
 test('jedes Zeichen der Oberfläche außer den Sonderkarten-Symbolen steht in der Schrift', () => {
   const { text, farben } = zeichenDerOberflaeche();
-  for (const z of ['A', 'ä', '„', '→', ...farben]) expect(text.has(z), z).toBe(true);
+  for (const z of ['A', 'ä', '„', '−', ...farben]) expect(text.has(z), z).toBe(true);
   expect(fehlende(text)).toEqual([]);
 });
 

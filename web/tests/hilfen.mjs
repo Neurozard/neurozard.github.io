@@ -90,13 +90,12 @@ export async function klickeDurch(page, { runden = Infinity, beiSchritt } = {}) 
       if (await page.getByTestId('bestaetigen').count()) await page.getByTestId('bestaetigen').click();
     } else if (art === 'ansage') {
       bilanz.gesperrt += await page.getByTestId('gesperrt').count();
-      await page.locator('.zahlen button:enabled').first().click();
+      // Vorgewählt ist die kleinste erlaubte Zahl.
       await page.getByTestId('ansagen').click();
       bilanz.ansagen++;
     } else {
       bilanz.gedimmt += await page.locator('.hand .karte.gedimmt').count();
-      await expect(page.locator('.hand .karte.gedimmt:enabled')).toHaveCount(0);
-      await page.locator('.hand button.karte:enabled').first().click();
+      await page.locator('.hand button.karte:not(.gedimmt)').first().click();
       await page.getByTestId('spielen').click();
       bilanz.karten++;
     }

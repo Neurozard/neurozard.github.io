@@ -84,10 +84,10 @@ for (const [name, schalter] of [['mit SIMD', ''], ['ohne SIMD', '?simd=0']]) {
       await page.getByTestId('option').first().click();
       if (await page.getByTestId('bestaetigen').count()) await page.getByTestId('bestaetigen').click();
     } else if (art === 'ansage') {
-      await page.locator('.zahlen button:enabled').first().click();
+      await page.getByTestId('ansage').waitFor();
       await page.getByTestId('ansagen').click();
     } else if (art === 'spielen') {
-      await page.locator('.hand button.karte:enabled').first().click();
+      await page.locator('.hand button.karte:not(.gedimmt)').first().click();
       await page.getByTestId('spielen').click();
     }
   }
