@@ -721,7 +721,8 @@ const char *api_state(void) {
     b_puts(&g_out, ",\"ansagen\":[");
     for (int p = 0; p < n; p++) {
         if (p) b_puts(&g_out, ",");
-        if (is->bids[p] < 0) b_puts(&g_out, "null");
+        /* Die Engine hält offene Ansagen als 0; ob ein Sitz schon angesagt hat, folgt aus der Reihenfolge ab dem Platz nach dem Geber. */
+        if ((p - is->dealer - 1 + n) % n >= is->bids_made) b_puts(&g_out, "null");
         else b_printf(&g_out, "%d", is->bids[p]);
     }
     int won[MAX_PLAYERS], now[MAX_PLAYERS];

@@ -543,6 +543,103 @@ TEST(import_of_levels_with_nets_needs_the_models, "P-11/P-05") {
     free(stand);
 }
 
+/* --- Ansagen, Stiche und Punkte in api_state gegen die Ereignisse --------------------------------------------------------- */
+
+/* Liest die Liste `"key":[…]` (Zahlen oder null, null als −1). Anzahl der Einträge. */
+static int list_field(const char *json, const char *key, int *out) {
+    char k[32];
+    snprintf(k, sizeof k, "\"%s\":[", key);
+    const char *p = strstr(json, k);
+    if (!p) return -1;
+    p += strlen(k);
+    int n = 0;
+    while (*p != ']' && n < MAX_PLAYERS) {
+        if (!strncmp(p, "null", 4)) { out[n++] = -1; p += 4; }
+        else { char *end; out[n++] = (int)strtol(p, &end, 10); p = end; }
+        if (*p == ',') p++;
+    }
+    return n;
+}
+
+/* Rechnet die Partie unabhängig von der Engine mit: Ansagen und Stiche aus den Ereignissen, Punkte nach der Regel (20 + 10 je
+ * Stich bei Treffer, sonst −10 je Stich daneben). Nach jedem Schritt muss api_state dasselbe sagen, die Rundenabrechnung ebenso. */
+TEST(state_and_round_results_match_the_events, "P-03/P-07") {
+    long tricks = 0, bombs = 0, last_tricks = 0, rounds = 0, zero_bids = 0, open_bids = 0, mismatches = 0;
+    for (int g = 0; g < 200; g++) {
+        int n = 3 + g % 4;
+        char cfg[120];
+        snprintf(cfg, sizeof cfg, "{\"spieler\":%d,\"seed\":%d,\"stufen\":\"leicht\"}", n, 9000 + g);
+        CHECK(ok(api_new_game(cfg)));
+        Rng rng;
+        rng_seed(&rng, (uint64_t)g);
+        int bids[MAX_PLAYERS], won[MAX_PLAYERS] = {0}, total[MAX_PLAYERS] = {0}, seen = 0, round = 1, played = 0;
+        for (int p = 0; p < MAX_PLAYERS; p++) bids[p] = -1;
+        for (int guard = 0; guard < 20000; guard++) {
+            const char *ev = api_events_since(seen);
+            int count = (int)field(ev, "anzahl", seen);
+            for (const char *e = strstr(ev, "{\"n\":"); e; e = strstr(e + 1, "{\"n\":")) {
+                const char *t = strstr(e, "\"typ\":\"") + 7;
+                int a[MAX_PLAYERS];
+                if (!strncmp(t, "rundenstart\"", 12)) {
+                    round = (int)field(e, "runde", -1);
+                    played = 0;
+                    for (int p = 0; p < n; p++) { bids[p] = -1; won[p] = 0; }
+                } else if (!strncmp(t, "ansage\"", 7)) {
+                    bids[field(e, "spieler", 0)] = (int)field(e, "wert", -1);
+                } else if (!strncmp(t, "wolke\"", 6)) {
+                    bids[field(e, "spieler", 0)] = (int)field(e, "ansage", -1);
+                } else if (!strncmp(t, "stich\"", 6)) {
+                    tricks++;
+                    if (++played == round) last_tricks++;
+                    const char *bomb = strstr(e, "\"bombe\":");
+                    if (bomb && !strncmp(bomb + 8, "true", 4)) bombs++;
+                    else won[field(e, "gewinner", 0)]++;
+                } else if (!strncmp(t, "rundenende\"", 11)) {
+                    rounds++;
+                    CHECK_EQ_INT(list_field(e, "ansagen", a), n);
+                    for (int p = 0; p < n; p++) mismatches += a[p] != bids[p];
+                    CHECK_EQ_INT(list_field(e, "stiche", a), n);
+                    for (int p = 0; p < n; p++) mismatches += a[p] != won[p];
+                    int pts[MAX_PLAYERS];
+                    CHECK_EQ_INT(list_field(e, "punkte", pts), n);
+                    CHECK_EQ_INT(list_field(e, "gesamt", a), n);
+                    for (int p = 0; p < n; p++) {
+                        int want = bids[p] == won[p] ? 20 + 10 * won[p] : -10 * abs(bids[p] - won[p]);
+                        total[p] += want;
+                        mismatches += pts[p] != want || a[p] != total[p];
+                    }
+                }
+            }
+            seen = count;
+            const char *st = api_state();
+            int a[MAX_PLAYERS];
+            CHECK_EQ_INT(list_field(st, "punkte", a), n);
+            for (int p = 0; p < n; p++) mismatches += a[p] != total[p];
+            if (has(st, "\"spielende\":true")) break;
+            CHECK_EQ_INT(list_field(st, "ansagen", a), n);
+            for (int p = 0; p < n; p++) {
+                mismatches += a[p] != bids[p];
+                open_bids += a[p] < 0;
+                zero_bids += a[p] == 0;
+            }
+            CHECK_EQ_INT(list_field(st, "stiche", a), n);
+            for (int p = 0; p < n; p++) mismatches += a[p] != won[p];
+            if (has(st, "\"menschAmZug\":true")) {
+                int ids[64], k = legal_ids(ids);
+                CHECK(k > 0 && ok(api_apply(ids[rng_below(&rng, (uint64_t)k)])));
+            } else {
+                CHECK(ok(api_bot_step(0)));
+            }
+        }
+        CHECK(g_game.over);
+    }
+    CHECK_EQ_INT(mismatches, 0);
+    CHECK(tricks > 0 && bombs > 0 && zero_bids > 0 && open_bids > 0);
+    CHECK_EQ_INT(rounds, 200 / 4 * (20 + 15 + 12 + 10));
+    CHECK(last_tricks == rounds);
+    printf("    200 Partien, %ld Runden, %ld Stiche (%ld mit Bombe): %ld Abweichungen\n", rounds, tricks, bombs, mismatches);
+}
+
 int main(void) {
     RUN(levels_with_nets_need_the_models);
     RUN(import_of_levels_with_nets_needs_the_models);
@@ -557,5 +654,6 @@ int main(void) {
     RUN(size_of_a_save_after_a_long_game);
     RUN(import_does_not_recompute_bot_moves);
     RUN(export_and_import_continue_the_game_exactly);
+    RUN(state_and_round_results_match_the_events);
     return test_report();
 }

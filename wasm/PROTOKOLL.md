@@ -222,5 +222,7 @@ Netz brauchen Modelle, P-06 komplette Partien, gleiche Partie bei gleichem Seed,
 (`api_zustand_pruefsumme`, nur für Tests) vorher gleich nachher und gleicher Endzustand wie ohne Unterbrechung (`make test` 60
 Partien, `make check` und `wasm/test.sh` 500); manipulierte Stände (illegale Aktion, falsches Preset und Format, jeder abgeschnittene
 Anfang) werden abgelehnt, ohne die laufende Partie zu ändern.
+Ansagen, Stiche und Punkte in `state` gegen die Ereignisse und die Rundenabrechnung: 200 Partien (3–6 Spieler, feste Seeds), nach
+jedem Schritt; Punkte unabhängig nach der Regel nachgerechnet.
 `wasm/test_worker.mjs`: P-09 Worker unter Node (Prüfsumme, unbekanntes Preset, komplette Partie gegen fünf Bots, Spielstand
 über `export`/`import`).
