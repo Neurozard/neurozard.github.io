@@ -116,6 +116,8 @@ test('unlesbarer Spielstand: still verworfen, Hinweis, Neustart möglich', async
 test('unpassender Spielstand (illegale Aktion, anderes Format): verworfen beim Fortsetzen bzw. beim Öffnen', async ({ page }) => {
   await starte(page);
   await klickeDurch(page, { runden: 1 });
+  // Erst wenn du dran bist, ruht die Partie; sonst überschreibt der nächste Bot-Zug den manipulierten Stand.
+  await expect(page.locator('[data-testid=ansage], [data-testid=spielen], [data-testid=dialog]').first()).toBeVisible();
   const echt = await gespeichert(page);
   const manipuliert = structuredClone(echt);
   manipuliert.stand.aktionen[0] = 168;   // Ansage 20 in Runde 1
