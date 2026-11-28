@@ -187,6 +187,22 @@ Der Verlust ist der Abstand der gewählten Aktion zur besten nach den Mittelwert
 volle Suche ihre beste Aktion auch nach Zufall auswählt). Bis 150 Welten sinkt er deutlich, danach kaum noch; die Rechenzeit
 wächst dagegen weiter. Mit 150 Welten bleibt der ungünstigste Fall samt einer laufenden Scheibe unter 150 ms. Meist ist die
 Untergrenze beim Druck auf „Weiter“ längst erreicht (der Worker rechnet dann keine Welt mehr).
+
+Gemessen im Browser (`web/tests/weiter.spec.mjs`, Chromium headless, 360 × 800, Stufe schwer, Klick 100 ms nach dem Start der
+Suche, je 50 Messungen): vom Klick bis zur Anzeige des Bot-Zugs (erstes Bild nach der Änderung) Tempo langsam Median 31,3 ms,
+p95 31,9 ms; Tempo normal Median 31,4 ms, p95 32,0 ms. Im Worker nach dem Eintreffen von `beeilen` Median 0,1 ms.
+
+Spielstärke (`vergleich staerke`, nativ, 4 Spieler, Stufe schwer mit 100 ms und 1 Thread auf allen Sitzen; 200 Seeds je zweimal,
+erst die geraden, dann die ungeraden Sitze mit der neuen Variante; Punktdifferenz neu − alt je Partie, 95-%-Intervall über die
+Seeds):
+
+| Vergleich | Partien | Differenz | 95 % |
+| --- | ---: | ---: | --- |
+| in Scheiben zu 25 ms gegen am Stück | 400 | −3,3 | −10,0 bis +3,3 |
+| in Scheiben, bei jedem Zug sofort beeilt (150 Welten) gegen am Stück | 400 | −7,8 | −15,3 bis −0,2 |
+
+Scheiben allein kosten keine messbare Stärke. Wer bei jedem Zug sofort „Weiter“ wählt, schwächt den Bot leicht (etwa 0,5 Punkte
+je Runde bei 15 Runden); das ist der Preis der kürzeren Bedenkzeit.
 Rundenwechsel geschehen automatisch: Nach dem letzten Stich folgen `rundenende` und `rundenstart` (bzw. `spielende`).
 
 ### `events` (P-07)

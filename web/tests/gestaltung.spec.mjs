@@ -500,7 +500,8 @@ test('jede offene Karte erklärt sich; „Letzter Stich“ zeigt den vorigen Sti
   // Handkarte, während du nicht ausspielst, und die aufgedeckte Karte
   for (const ziel of [page.locator('.hand button.karte').first(), page.locator('button.stapel')]) {
     await ziel.click();
-    await expect(regel.locator('p')).not.toBeEmpty();
+    await expect(regel.locator('.regelkarte p')).not.toBeEmpty();
+    await expect(regel.getByTestId('regellink')).toContainText('Zur Regel: ');
     await pruefeMasse(page);
     await zu();
     await expect(regel).toHaveCount(0);
