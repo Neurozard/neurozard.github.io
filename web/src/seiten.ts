@@ -77,6 +77,7 @@ function info(): HTMLElement[] {
     p('Code mit Unterstützung von Claude Code geschrieben; Regeln, Design, Training und Auswertung von Thomas Strauss.'),
     h('h3', {}, 'Schrift'),
     p('Fira Sans, ', h('a', { href: '/schrift/OFL.txt', target: '_blank' }, 'SIL Open Font License 1.1')),
+    p('Roboto Slab (Überschriften), ', h('a', { href: '/LICENSE.txt', target: '_blank' }, 'Apache License 2.0')),
   ];
 }
 

@@ -8,6 +8,10 @@ export interface Einstellungen {
   tempo: (typeof TEMPI)[number];
 }
 
+// Jede Stufe tritt als Charakter auf, überall mit demselben Namen.
+export const CHARAKTER: Record<(typeof STUFEN)[number], string> = { leicht: 'Lehrling', mittel: 'Taktiker', schwer: 'Neurozard' };
+export const gegnerName = (stufe: (typeof STUFEN)[number]) => `${CHARAKTER[stufe]} (${stufe})`;
+
 // Anzeigedauer eines Ereignisses in Millisekunden.
 export const DAUER: Record<Einstellungen['tempo'], number> = { langsam: 1500, normal: 850, schnell: 350 };
 

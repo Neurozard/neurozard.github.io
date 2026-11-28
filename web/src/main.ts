@@ -2,6 +2,7 @@ import './stil.css';
 import { ersetze, h } from './dom';
 import { DAUER, lade } from './einstellungen';
 import { Engine } from './engine';
+import { oeffneFenster, rueckfrage, schliesseAlle } from './fenster';
 import { SEITEN, oeffneSeite } from './seiten';
 import * as spielstand from './spielstand';
 import { zeigeStart } from './start';
@@ -26,24 +27,45 @@ function zufallsSeed(): string {
   return ((BigInt(a) << 32n) | BigInt(b)).toString();
 }
 
-function maleKopf(imSpiel: boolean): void {
-  ersetze(kopf, h('nav', { 'aria-label': 'Seiten' },
-    imSpiel
-      ? h('button', {
+const seitenKnopf = (s: (typeof SEITEN)[number], vorher?: () => void) => h('button', {
+  type: 'button', 'data-testid': `seite-${s.id}`, 'data-fokus': `seite-${s.id}`,
+  onclick: () => {
+    vorher?.();
+    oeffneSeite(s);
+  },
+}, s.titel);
+
+// Im Spiel gibt es oben nur „Regeln“ und „Menü“; sie stehen in der Statuszeile des Tischs.
+function spielKnoepfe(): HTMLElement[] {
+  const menue = () => {
+    const fenster = oeffneFenster('Menü', 'menuefenster', (zu) => [
+      h('button', {
         type: 'button', 'data-testid': 'beenden',
         onclick: () => {
-          if (!confirm('Die laufende Partie beenden?')) return;
-          spielstand.loesche();
-          start();
+          zu();
+          void rueckfrage({
+            titel: 'Partie beenden?', text: 'Die laufende Partie wird verworfen.', ja: 'Beenden', nein: 'Weiterspielen',
+          }).then((ja) => {
+            if (!ja) return;
+            spielstand.loesche();
+            start();
+          });
         },
-      }, 'Beenden')
-      : null,
-    ...SEITEN.map((s) => h('button', { type: 'button', 'data-testid': `seite-${s.id}`, onclick: () => oeffneSeite(s) }, s.titel))));
+      }, 'Beenden'),
+      ...SEITEN.filter((s) => s.id !== 'regeln').map((s) => seitenKnopf(s, () => fenster.close())),
+    ]);
+  };
+  return [
+    seitenKnopf(SEITEN.find((s) => s.id === 'regeln')!),
+    h('button', { type: 'button', 'data-testid': 'menue', 'data-fokus': 'menue', onclick: menue }, 'Menü'),
+  ];
 }
 
 function start(): void {
   verlasse();
-  maleKopf(false);
+  schliesseAlle();
+  document.body.classList.remove('im-spiel');
+  ersetze(kopf, h('nav', { 'aria-label': 'Seiten' }, ...SEITEN.map((s) => seitenKnopf(s))));
   const gelesen = spielstand.lies();
   if (gelesen.art === 'kaputt') hinweis = spielstand.KAPUTT;
   verlasse = zeigeStart(inhalt, engine, bereit, einstellungen, () => spiel(), {
@@ -55,16 +77,23 @@ function start(): void {
   scrollTo(0, 0);
 }
 
-function spiel(gespeichert?: spielstand.Gespeichert): void {
+function spiel(gespeichert?: spielstand.Gespeichert, gleiche?: { spieler: number; stufe: spielstand.Gespeichert['stufe'] }): void {
   verlasse();
-  maleKopf(true);
+  schliesseAlle();
+  document.body.classList.add('im-spiel');
+  ersetze(kopf);
   const pause = schalter.get('pause');
+  const spieler = gespeichert?.spieler ?? gleiche?.spieler ?? einstellungen.spieler;
+  const stufe = gespeichert?.stufe ?? gleiche?.stufe ?? einstellungen.stufe;
   const tisch = new Tisch(inhalt, engine, {
-    spieler: gespeichert?.spieler ?? einstellungen.spieler,
-    stufe: gespeichert?.stufe ?? einstellungen.stufe,
+    spieler,
+    stufe,
     seed: schalter.get('seed') ?? zufallsSeed(),
     dauer: pause === null ? DAUER[einstellungen.tempo] : Number(pause),
     verlassen: start,
+    // Gleiche Spielerzahl und Gegner wie eben.
+    nochmal: () => spiel(undefined, { spieler, stufe }),
+    knoepfe: spielKnoepfe,
     stand: gespeichert?.stand,
     bestaetigt: gespeichert?.bestaetigt,
     standKaputt: () => {

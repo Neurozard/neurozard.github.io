@@ -2,7 +2,11 @@
 // Welche Züge möglich sind, kommt ausschließlich aus api_legal.
 import { ersetze, h } from './dom';
 import type { Engine } from './engine';
-import { FARBEN, karte, kartenKnopf, kartenObjekt, kartenText, kurzregel, ruecken, trenne, trumpfFlaeche, trumpfText, trumpfZeichen } from './karten';
+import { CHARAKTER, gegnerName } from './einstellungen';
+import { oeffneFenster } from './fenster';
+import {
+  FARBEN, gruppen, karte, kartenKnopf, kartenObjekt, kartenText, kurzregel, regelText, ruecken, trumpfText, trumpfZeichen,
+} from './karten';
 import type { Aktion, Antwort, Ereignis, Export, Karte, Legal, Rundenende, Stand, Zug, Zustand } from './protokoll';
 import * as spielstand from './spielstand';
 
@@ -25,6 +29,9 @@ export interface Optionen {
   seed: string;
   dauer: number;
   verlassen: () => void;
+  nochmal: () => void;
+  // „Regeln“ und „Menü“ für die obere Zeile
+  knoepfe: () => HTMLElement[];
   // Fortsetzen: gespeicherter Stand statt neuer Partie; passt er nicht zur Engine, wird er verworfen und `standKaputt` gerufen.
   stand?: Stand;
   standKaputt?: () => void;
@@ -41,9 +48,12 @@ export class Tisch {
   private z!: Zustand;
   private legal: Legal | null = null;
   private meldung = '';
+  // Steht der eigenen Meldung voran, bis du wieder gehandelt hast (Weitergabe, Fortsetzen).
   private notiz = '';
+  // Durch die Weitergabe erhaltene Karte, in der Hand markiert.
+  private erhalten: number | null = null;
   private handWahl: number | null = null;
-  private ansageWahl: number | null = null;
+  private ansageWert = 0;
   private dialog: Auswahl | null = null;
   private dialogWahl: number | null = null;
   // Gesetzt, solange ein entschiedener Stich liegen bleibt; dann ist niemand am Zug.
@@ -58,13 +68,19 @@ export class Tisch {
   private abbrecher = new Set<() => void>();
 
   private teile = {
-    lage: h('section', { class: 'lage' }),
-    spieler: h('section', { class: 'spieler' }),
-    stich: h('section', { class: 'stich', 'aria-label': 'Aktueller Stich' }),
-    meldung: h('p', { class: 'meldung', role: 'status', 'data-testid': 'meldung' }),
-    handeln: h('section', { class: 'handeln' }),
+    status: h('header', { class: 'status' }),
+    mitte: h('div', { class: 'mitte' }),
+    meldung: h('div', { class: 'meldung', role: 'status', 'data-testid': 'meldung' }),
+    handeln: h('section', { class: 'handeln', 'aria-label': 'Aktion' }),
     hand: h('section', { class: 'hand', 'aria-label': 'Deine Hand' }),
+    entscheidung: h('section', { class: 'entscheidung' }),
   };
+  private stand = { runde: h('strong', { 'data-testid': 'runde' }), summe: h('span', { 'data-testid': 'summe' }), trumpf: h('div', { class: 'trumpf-feld' }) };
+  // Zellen des Blocks je Sitz; sie bleiben stehen, damit eine neue Karte genau einmal hereingleitet.
+  private spalten: Record<'kopf' | 'ansage' | 'stiche' | 'lage' | 'punkte' | 'slot', HTMLElement>[] = [];
+  private groesse = new ResizeObserver(() => {
+    if (this.teile.hand.isConnected && !this.tafel) this.maleHand();
+  });
 
   constructor(private ziel: HTMLElement, private engine: Engine, private opt: Optionen) {}
 
@@ -88,7 +104,10 @@ export class Tisch {
       await this.sichere();
       await this.hole();
       // Nach dem Spielende kennt `state` weder Trumpf noch Hand.
-      if (!this.z.spielende) this.meldung = `${this.opt.stand ? 'Partie fortgesetzt. ' : ''}${this.rundenText(this.z.runde)}`;
+      if (!this.z.spielende) {
+        this.notiz = this.opt.stand ? 'Partie fortgesetzt.' : '';
+        this.meldung = `${this.notiz ? `${this.notiz} ` : ''}${this.rundenText(this.z.runde)}`;
+      }
       if (offen) await this.rundentafel(offen);
       this.frei = Date.now() + this.opt.dauer;
       if (!this.z.spielende) this.baue();
@@ -103,6 +122,7 @@ export class Tisch {
 
   beende(): void {
     this.beendet = true;
+    this.groesse.disconnect();
     for (const f of this.abbrecher) f();
   }
 
@@ -153,6 +173,7 @@ export class Tisch {
         this.legal = await this.rufe<Legal>({ typ: 'legal' });
         const aktion = await this.frage(this.legal);
         this.notiz = '';
+        this.erhalten = null;
         const zug = await this.rufe<Zug>({ typ: 'apply', aktion });
         await this.sichere();
         await this.zeige(zug, true);
@@ -168,22 +189,35 @@ export class Tisch {
   }
 
   private frage(legal: Legal): Promise<number> {
-    this.handWahl = this.ansageWahl = this.dialogWahl = null;
-    // Alles, was weder Ansage noch Ausspielen ist, geht in den allgemeinen Dialog.
+    this.handWahl = this.dialogWahl = null;
+    // Alles, was weder Ansage noch Ausspielen ist, wird als Entscheidung mit eigenem Feld gezeigt.
     const sonst = legal.aktionen.filter((a) => a.typ !== 'karte' && a.typ !== 'ansage');
     this.dialog = sonst.length ? { titel: TITEL[sonst[0].typ] ?? 'Deine Entscheidung', aktionen: sonst, abbrechbar: false } : null;
+    const ansagen = legal.aktionen.filter((a) => a.typ === 'ansage').map((a) => a.wert!);
+    this.ansageWert = ansagen.length ? Math.min(...ansagen) : 0;
+    const zug = this.zugText(legal);
+    if (zug) this.meldung = this.notiz ? `${this.notiz} ${zug}` : zug;
     return new Promise((fertig, fehler) => {
       const ende = () => fehler(new Abbruch());
       this.abbrecher.add(ende);
       this.antworte = (id) => {
         this.antworte = this.legal = this.dialog = null;
-        this.handWahl = this.ansageWahl = this.dialogWahl = null;
+        this.handWahl = this.dialogWahl = null;
         this.abbrecher.delete(ende);
         this.male();   // die Auswahl verschwindet sofort, auch wenn die Engine noch rechnet
         fertig(id);
       };
       this.male();
     });
+  }
+
+  // Die Meldung zum eigenen Zug; bei Entscheidungen spricht deren Feld.
+  private zugText(legal: Legal): string {
+    if (legal.aktionen.some((a) => a.typ === 'ansage')) return 'Du sagst an: Wie viele Stiche machst du?';
+    if (!legal.aktionen.some((a) => a.typ === 'karte')) return '';
+    const { karten, farbe } = this.z.stich;
+    if (!karten.length) return 'Du eröffnest den Stich.';
+    return farbe ? `Du bist am Zug. Gefragt ist ${FARBEN[farbe].name}.` : 'Du bist am Zug.';
   }
 
   // Wartet, bis das zuletzt Gezeigte lange genug stand; „Weiter“ kürzt ab, offene Info-Seiten halten an.
@@ -278,7 +312,8 @@ export class Tisch {
         this.raeumeStich();
         this.z.stich.karten.push({ spieler: e.spieler, karte: e.karte });
         if (e.spieler === ich) this.z.hand = this.z.hand.filter((k) => k.id !== e.karte.id);
-        this.meldung = `${this.tut(e.spieler, 'legst', 'legt')}: ${kartenText(e.karte)}.`;
+        this.meldung = `${this.tut(e.spieler, 'legst', 'legt')}: ${kartenText(e.karte)}.${
+          e.spieler !== ich && kurzregel(e.karte) ? ` ${kurzregel(e.karte)}.` : ''}`;
         return eigener && e.spieler === ich ? d / 3 : d;
       case 'stich':
         this.z.stich = { ...this.z.stich, karten: e.karten };
@@ -297,6 +332,7 @@ export class Tisch {
       case 'tausch':
         this.notiz = `Weitergabe: Du gibst ${kartenText(e.gegeben)} und erhältst ${kartenText(e.erhalten)}.`;
         this.meldung = this.notiz;
+        this.erhalten = e.erhalten.id;
         if (danach) this.z.hand = danach.hand;
         return d * 2;
       case 'wolke':
@@ -333,10 +369,28 @@ export class Tisch {
 
   private baue(): void {
     const t = this.teile;
-    ersetze(this.ziel, h('div', { class: 'tisch' },
-      h('div', { class: 'oben' }, t.lage, t.spieler),
-      h('div', { class: 'mitte' }, t.stich, t.meldung, t.handeln),
-      t.hand));
+    const sitze = [...Array(this.z.spieler).keys()];
+    this.spalten = sitze.map((p) => {
+      const zelle = (tag: 'td' | 'th', feld: string) => h(tag, { 'data-sitz': p, 'data-feld': feld, scope: tag === 'th' ? 'col' : undefined });
+      return {
+        kopf: zelle('th', 'kopf'), ansage: zelle('td', 'ansage'), stiche: zelle('td', 'stiche'), lage: zelle('td', 'lage'),
+        punkte: zelle('td', 'punkte'), slot: zelle('td', 'slot'),
+      };
+    });
+    const zeile = (name: string, feld: 'ansage' | 'stiche' | 'lage' | 'punkte' | 'slot') =>
+      h('tr', { class: `z-${feld}` }, h('th', { scope: 'row' }, name), ...this.spalten.map((s) => s[feld]));
+    ersetze(t.mitte,
+      h('table', { class: 'block', 'aria-label': 'Anschreibeblock' },
+        h('thead', {}, h('tr', {}, h('td', {}), ...this.spalten.map((s) => s.kopf))),
+        h('tbody', {}, zeile('Ansage', 'ansage'), zeile('Stiche', 'stiche'), zeile('Stand', 'lage'), zeile('Punkte', 'punkte'),
+          zeile('Stich', 'slot'))),
+      h('div', { class: 'randnotiz' }));
+    ersetze(t.status,
+      h('div', { class: 'stand' }, this.stand.runde, this.stand.summe),
+      this.stand.trumpf,
+      h('nav', { 'aria-label': 'Spielmenü' }, ...this.opt.knoepfe()));
+    ersetze(this.ziel, h('div', { class: 'tisch' }, t.status, t.mitte, t.meldung, t.handeln, t.hand, t.entscheidung));
+    this.groesse.observe(t.hand);
     this.male();
   }
 
@@ -345,14 +399,15 @@ export class Tisch {
       this.maleTafel();
       return;
     }
-    if (!this.teile.lage.isConnected) return;
-    this.maleLage();
-    this.maleSpieler();
-    this.maleStich();
-    this.teile.meldung.textContent = this.meldung;
+    if (!this.teile.status.isConnected) return;
+    const entscheidet = Boolean(this.antworte && this.dialog);
+    this.teile.status.parentElement!.classList.toggle('entscheidet', entscheidet);
+    this.maleStatus();
+    this.maleBlock();
+    this.maleMeldung();
     this.maleHandeln();
+    this.maleEntscheidung();
     this.maleHand();
-    this.teile.hand.parentElement!.classList.toggle('kartenwahl', Boolean(this.dialog && waehltKarten(this.dialog)));
   }
 
   private maleTafel(): void {
@@ -362,51 +417,121 @@ export class Tisch {
     const nachPunkten = (werte: number[]) => [...sitze].sort((a, b) => werte[b] - werte[a]);
     if (t.art === 'runde') {
       const { e } = t;
-      ersetze(this.ziel, h('section', { class: 'tafel', 'data-testid': 'rundenende' },
-        h('h2', {}, `Runde ${e.runde} von ${this.z.runden} beendet`),
-        h('table', {},
-          h('thead', {}, h('tr', {}, ...['Spieler', 'Ansage', 'Stiche', 'Runde', 'Gesamt'].map((s) => h('th', { scope: 'col' }, s)))),
-          h('tbody', {}, ...nachPunkten(e.gesamt).map((p) => h('tr', { class: p === this.z.mensch ? 'ich' : '' },
-            h('th', { scope: 'row' }, `${platz(e.gesamt, p)}. ${this.name(p)}`),
-            h('td', {}, String(e.ansagen[p])),
-            h('td', {}, String(e.stiche[p])),
-            h('td', {}, punkte(e.punkte[p], true)),
-            h('td', {}, punkte(e.gesamt[p])))))),
-        h('button', { type: 'button', class: 'haupt', 'data-testid': 'naechste', onclick: () => this.weiter?.() },
-          t.letzte ? 'Zum Endstand' : 'Nächste Runde')));
+      ersetze(this.ziel, h('div', { class: 'rundenblatt' },
+        h('header', { class: 'status' }, h('div', { class: 'stand' }), h('nav', { 'aria-label': 'Spielmenü' }, ...this.opt.knoepfe())),
+        h('section', { class: 'tafel', 'data-testid': 'rundenende' },
+          h('h2', {}, `Runde ${e.runde} von ${this.z.runden} beendet`),
+          h('table', {},
+            h('thead', {}, h('tr', {}, ...['Spieler', 'Ansage', 'Stiche', 'Runde', 'Gesamt'].map((s) => h('th', { scope: 'col' }, s)))),
+            h('tbody', {}, ...nachPunkten(e.gesamt).map((p) => h('tr', { class: p === this.z.mensch ? 'ich' : '' },
+              h('th', { scope: 'row' }, `${platz(e.gesamt, p)}. ${this.name(p)}`),
+              h('td', {}, String(e.ansagen[p])),
+              h('td', {}, String(e.stiche[p])),
+              h('td', {}, punkte(e.punkte[p], true)),
+              h('td', {}, punkte(e.gesamt[p])))))),
+          h('button', { type: 'button', class: 'haupt', 'data-testid': 'naechste', onclick: () => this.weiter?.() },
+            t.letzte ? 'Zum Endstand' : 'Nächste Runde'))));
       return;
     }
-    const sieger = this.z.sieger ?? [];
-    const reihe = nachPunkten(this.z.punkte);
-    const titel = !sieger.includes(this.z.mensch)
-      ? `${sieger.map((p) => this.name(p)).join(' und ')} ${sieger.length > 1 ? 'gewinnen' : 'gewinnt'}`
-      : sieger.length > 1 ? 'Gleichstand an der Spitze, du bist dabei' : 'Du hast gewonnen';
-    ersetze(this.ziel, h('section', { class: 'tafel', 'data-testid': 'spielende' },
-      h('h2', {}, titel),
-      h('table', {},
-        h('thead', {}, h('tr', {}, ...['Spieler', 'Punkte', ''].map((s) => h('th', { scope: 'col' }, s)))),
-        h('tbody', {}, ...reihe.map((p) => h('tr', { class: p === this.z.mensch ? 'ich' : '' },
-          h('th', { scope: 'row' }, this.name(p)),
-          h('td', {}, punkte(this.z.punkte[p])),
-          h('td', {}, sieger.includes(p) ? 'Sieg' : ''))))),
-      h('button', { type: 'button', class: 'haupt', 'data-testid': 'neu', onclick: this.opt.verlassen }, 'Neues Spiel')));
+    ersetze(this.ziel, ...this.zertifikat(nachPunkten(this.z.punkte)));
   }
 
-  private maleLage(): void {
+  // Der Endstand passt auf einen Bildschirm, damit ein Bildschirmfoto alles zeigt; nur die Knöpfe dürfen darunter liegen.
+  private zertifikat(reihe: number[]): HTMLElement[] {
+    const { punkte: werte, sieger = [], spieler, runden, mensch } = this.z;
+    const gewonnen = sieger.includes(mensch);
+    const gegner = gegnerName(this.opt.stufe);
+    const rang = platz(werte, mensch);
+    const geteilt = werte.filter((w) => w === werte[mensch]).length > 1;
+    const satz = geteilt ? `Geteilter ${rang}. Platz gegen ${gegner}.`
+      : rang === 1 ? `Du hast ${gegner} besiegt – Platz 1 von ${spieler}.`
+        : `Platz ${rang} von ${spieler} gegen ${gegner}.`;
+    const angabe = (name: string, wert: string) => [h('dt', {}, name), h('dd', {}, wert)];
+    return [
+      h('article', { class: `zertifikat${gewonnen ? ' sieg' : ''}`, 'data-testid': 'spielende' },
+        h('div', { class: 'z-kopf' },
+          h('p', { class: 'z-name' }, 'Neurozard'),
+          h('h1', { 'data-testid': 'ergebnis' }, satz)),
+        h('table', {},
+          h('thead', {}, h('tr', {}, ...['Platz', 'Spieler', 'Punkte', ''].map((s) => h('th', { scope: 'col' }, s)))),
+          h('tbody', {}, ...reihe.map((p) => h('tr', { class: `${p === mensch ? 'ich' : ''}${sieger.includes(p) ? ' sieger' : ''}` },
+            h('td', {}, `${platz(werte, p)}.`),
+            h('th', { scope: 'row' }, this.name(p)),
+            h('td', {}, punkte(werte[p])),
+            h('td', {}, sieger.includes(p) ? 'Sieg' : ''))))),
+        h('div', { class: 'z-fuss' },
+          h('dl', {},
+            ...angabe('Gegner', `${spieler - 1} × ${CHARAKTER[this.opt.stufe]} (${this.opt.stufe})`),
+            ...angabe('Spieler', String(spieler)),
+            ...angabe('Runden', String(runden)),
+            ...angabe('Datum', new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }))),
+          h('p', {}, 'Neurozard · Modell spezialist-v1'),
+          h('p', {}, 'neurozard.github.io'))),
+      h('div', { class: 'z-knoepfe' },
+        h('button', { type: 'button', class: 'haupt', 'data-testid': 'neu', onclick: this.opt.nochmal }, 'Neue Partie'),
+        h('button', { type: 'button', 'data-testid': 'zum-start', onclick: this.opt.verlassen }, 'Zum Start')),
+    ];
+  }
+
+  private maleStatus(): void {
     const z = this.z;
+    this.stand.runde.textContent = `Runde ${z.runde} von ${z.runden}`;
+    const angesagt = z.ansagen.reduce<number>((summe, a) => summe + (a ?? 0), 0);
+    this.stand.summe.textContent = `Angesagt ${angesagt} von ${z.runde}`;
+    const aufgedeckt = z.trumpfkarte;
     const genommen = z.werwolf !== null;
-    const alte = z.trumpfkarte ? karte(z.trumpfkarte) : null;
-    if (genommen) alte?.classList.add('genommen');
-    ersetze(this.teile.lage,
-      h('div', {},
-        h('strong', { 'data-testid': 'runde' }, `Runde ${z.runde} von ${z.runden}`),
-        h('div', {}, 'Trumpf: ', trumpfZeichen(z.trumpf)),
-        z.trumpfkarte
-          ? h('div', { class: 'klein' }, 'Aufgedeckt: ', genommen ? h('s', {}, z.trumpfkarte.name) : z.trumpfkarte.name)
-          : null),
-      h('div', { class: 'stapel' }, ruecken(), alte),
-      // Bis zum ersten Stich; solange der Mensch noch den Trumpf bestimmt, erklärt es der Dialog.
-      genommen && !z.letzterStich && !(z.werwolf === z.mensch && z.trumpf === null) ? this.werwolfText() : null);
+    let knopf: HTMLElement = h('span', { class: 'stapel', 'aria-hidden': 'true' }, ruecken());
+    if (aufgedeckt) {
+      const bild = karte(aufgedeckt);
+      if (genommen) bild.classList.add('genommen');
+      knopf = h('button', {
+        type: 'button', class: 'stapel', 'data-fokus': 'aufgedeckt',
+        'aria-label': `Aufgedeckt: ${aufgedeckt.name}${genommen ? ', vom Werwolf genommen' : ''}`,
+        onclick: () => zeigeRegel(aufgedeckt),
+      }, bild);
+    }
+    ersetze(this.stand.trumpf, knopf, h('div', {}, h('span', { class: 'klein' }, 'Trumpf'), trumpfZeichen(z.trumpf)));
+  }
+
+  private maleBlock(): void {
+    const z = this.z;
+    const dran = this.stichEnde ? -1 : z.amZug;
+    const karten = z.stich.karten;
+    this.spalten.forEach((s, p) => {
+      // Ein Bombenstich hat keinen Gewinner.
+      const gewinnt = Boolean(this.stichEnde && !this.stichEnde.bombe && p === this.stichEnde.gewinner);
+      const klasse = `${p === z.mensch ? 'ich' : ''}${p === dran ? ' dran' : ''}`;
+      for (const zelle of Object.values(s)) zelle.className = klasse;
+      if (p === dran) s.kopf.setAttribute('aria-current', 'true');
+      else s.kopf.removeAttribute('aria-current');
+      ersetze(s.kopf,
+        h('span', { class: 'platz' }, `${platz(z.punkte, p)}.`), ' ',
+        h('span', { class: 'name' }, this.name(p)), ' ',
+        h('span', { class: 'geber' }, p === z.geber ? 'Geber' : ''));
+      const ansage = z.ansagen[p];
+      s.ansage.textContent = ansage === null ? '–' : String(ansage);
+      s.stiche.textContent = String(z.stiche[p]);
+      s.lage.textContent = lage(ansage, z.stiche[p]);
+      s.punkte.textContent = punkte(z.punkte[p]);
+
+      const gelegt = karten.findIndex((g) => g.spieler === p);
+      const g = karten[gelegt];
+      s.slot.classList.toggle('gewinnt', gewinnt);
+      const schluessel = g ? `${g.karte.id} ${kartenText(g.karte)}` : '';
+      let platzhalter = s.slot.querySelector<HTMLElement>('.ablage');
+      if (!platzhalter || platzhalter.dataset.karte !== schluessel) {
+        platzhalter = h('div', { class: 'ablage', 'data-karte': schluessel }, g ? this.stichKarte(g.karte) : null);
+        ersetze(s.slot, platzhalter, h('span', { class: 'wort' }));
+      }
+      s.slot.querySelector('.wort')!.textContent = gewinnt ? 'gewinnt' : gelegt === 0 ? 'zuerst' : '';
+    });
+    const notiz = this.teile.mitte.querySelector<HTMLElement>('.randnotiz')!;
+    // Bis zum ersten Stich; solange der Mensch noch den Trumpf bestimmt, erklärt es dessen Entscheidung.
+    ersetze(notiz, z.werwolf !== null && !z.letzterStich && !(z.werwolf === z.mensch && z.trumpf === null) ? this.werwolfText() : null);
+  }
+
+  private stichKarte(k: Karte): HTMLElement {
+    return kartenKnopf(k, { fokus: `stich-${k.id}`, onclick: () => zeigeRegel(k) });
   }
 
   private werwolfText(): HTMLElement | null {
@@ -414,135 +539,125 @@ export class Tisch {
     if (werwolf === null || !trumpfkarte) return null;
     const neu = kartenObjekt(trumpfkarte);
     const text = werwolf === mensch && trumpf === null
-      ? `Du hattest den Werwolf und hast dafür ${neu} bekommen, auf deiner Hand mit „neu“ markiert. Bestimme jetzt den Trumpf.`
+      ? `Du hattest den Werwolf und hast dafür ${neu} bekommen, auf deiner Hand mit „neu“ markiert.`
       : `${this.tut(werwolf, 'hast', 'hat')} mit dem Werwolf ${neu} genommen. ${
         trumpf === null ? 'Der Trumpf wird gewählt.' : `Trumpf jetzt: ${trumpfText(trumpf)}.`}`;
     return h('p', { class: 'werwolf', 'data-testid': 'werwolf' }, text);
   }
 
-  private maleSpieler(): void {
-    const z = this.z;
-    const dran = this.stichEnde ? -1 : z.amZug;
-    ersetze(this.teile.spieler, h('table', {},
-      h('thead', {}, h('tr', {}, ...['Spieler', 'Ansage', 'Stiche', 'Punkte'].map((s) => h('th', { scope: 'col' }, s)))),
-      h('tbody', {}, ...[...Array(z.spieler).keys()].map((p) => h('tr', {
-        class: `${p === z.mensch ? 'ich' : ''}${p === dran ? ' dran' : ''}`,
-        'aria-current': p === dran ? 'true' : undefined,
-      },
-      h('th', { scope: 'row' },
-        h('span', { class: 'pfeil', 'aria-hidden': 'true' }, p === dran ? '→' : ''),
-        `${platz(z.punkte, p)}. ${this.name(p)}`,
-        p === z.geber ? h('span', { class: 'marke' }, 'Geber') : null),
-      h('td', {}, z.ansagen[p] === null ? '–' : String(z.ansagen[p])),
-      h('td', {}, String(z.stiche[p])),
-      h('td', {}, punkte(z.punkte[p])))))));
+  // Die markierte Karte erklärt sich in der Meldungszeile.
+  private maleMeldung(): void {
+    const gewaehlt = this.dialog ? undefined : this.z.hand.find((k) => k.id === this.handWahl);
+    if (gewaehlt) ersetze(this.teile.meldung, beschreibung(gewaehlt));
+    else ersetze(this.teile.meldung, h('p', {}, this.meldung));
   }
 
-  private maleStich(): void {
-    const karten = this.z.stich.karten;
-    ersetze(this.teile.stich, ...(karten.length
-      ? karten.map((g) => {
-        // Ein Bombenstich hat keinen Gewinner.
-        const gewinnt = this.stichEnde && !this.stichEnde.bombe && g.spieler === this.stichEnde.gewinner;
+  private letzterStichKnopf(): HTMLElement {
+    return h('button', {
+      type: 'button', 'data-testid': 'letzter', 'data-fokus': 'letzter', disabled: !this.z.letzterStich,
+      onclick: () => this.zeigeLetztenStich(),
+    }, 'Letzter Stich');
+  }
+
+  private zeigeLetztenStich(): void {
+    const stich = this.z.letzterStich;
+    if (!stich) return;
+    oeffneFenster('Letzter Stich', 'letzter-stich', () => [
+      h('div', { class: 'stichreihe' }, ...stich.karten.map((g, i) => {
+        const gewinnt = !stich.bombe && g.spieler === stich.gewinner;
         return h('figure', { class: gewinnt ? 'gewinnt' : '' },
           karte(g.karte),
-          h('figcaption', {}, this.name(g.spieler),
-            gewinnt ? ' ' : null,
-            gewinnt ? h('span', {}, g.spieler === this.z.mensch ? 'gewinnst' : 'gewinnt') : null));
-      })
-      : [h('p', { class: 'leer' }, 'Noch keine Karte im Stich')]));
+          h('figcaption', {}, h('b', {}, this.name(g.spieler)),
+            h('span', {}, gewinnt ? (g.spieler === this.z.mensch ? 'gewinnst' : 'gewinnt') : i === 0 ? 'zuerst' : '')));
+      })),
+      h('p', {}, stich.bombe ? 'Bombe: Der Stich zählte für niemanden.' : `${this.tut(stich.gewinner, 'hast', 'hat')} den Stich gewonnen.`),
+    ]);
   }
 
   private maleHandeln(): void {
-    const teile: (HTMLElement | null)[] = [this.notiz && this.notiz !== this.meldung ? h('p', { class: 'notiz' }, this.notiz) : null];
-    if (!this.antworte || !this.legal) {
-      teile.push(h('p', {}, this.z.menschAmZug || this.stichEnde ? '' : `${this.name(this.z.amZug)} ist am Zug`),
-        h('button', {
-          type: 'button', 'data-testid': 'weiter', 'data-fokus': 'weiter',
+    const ziel = this.teile.handeln;
+    if (this.antworte && this.dialog) {
+      ersetze(ziel);
+    } else if (!this.antworte || !this.legal) {
+      ersetze(ziel,
+        h('p', { class: 'zeile' }, this.z.menschAmZug || this.stichEnde ? '' : `${this.name(this.z.amZug)} ist am Zug`),
+        h('div', { class: 'knopfzeile' }, this.letzterStichKnopf(), h('button', {
+          type: 'button', class: 'weiter', 'data-testid': 'weiter', 'data-fokus': 'weiter',
           onclick: () => {
             this.frei = 0;
             this.weiter?.();
           },
-        }, 'Weiter'));
-    } else if (this.dialog) {
-      teile.push(this.maleDialog(this.dialog));
+        }, 'Weiter')));
     } else if (this.legal.aktionen.some((a) => a.typ === 'ansage')) {
-      teile.push(this.maleAnsage(this.legal));
+      ersetze(ziel, ...this.maleAnsage(this.legal));
     } else {
-      const gewaehlt = this.z.hand.find((k) => k.id === this.handWahl);
       const gesperrt = this.z.hand.some((k) => !this.aktionenZu(k.name).length);
       const farbe = this.z.stich.farbe;
-      teile.push(gesperrt && farbe ? h('p', { class: 'grund', 'data-testid': 'grund' }, `Du musst ${FARBEN[farbe].name} bedienen.`) : null,
-      gewaehlt ? beschreibung(gewaehlt) : h('p', {}, 'Du bist am Zug. Wähle eine Karte.'),
-      h('button', {
-        type: 'button', class: 'haupt', 'data-testid': 'spielen', 'data-fokus': 'spielen',
-        disabled: !gewaehlt, onclick: () => this.spieleKarte(),
-      }, 'Karte spielen'));
+      ersetze(ziel,
+        gesperrt && farbe ? h('p', { class: 'zeile grund', 'data-testid': 'grund' }, `Du musst ${FARBEN[farbe].name} bedienen.`)
+          : h('p', { class: 'zeile' }, this.handWahl === null ? 'Wähle eine Karte.' : ''),
+        h('div', { class: 'knopfzeile' }, this.letzterStichKnopf(), h('button', {
+          type: 'button', class: 'haupt', 'data-testid': 'spielen', 'data-fokus': 'spielen',
+          disabled: this.handWahl === null, onclick: () => this.spieleKarte(),
+        }, 'Karte spielen')));
     }
-    ersetze(this.teile.handeln, ...teile);
   }
 
-  private maleAnsage(legal: Legal): HTMLElement {
-    const zahlen = [
-      ...legal.aktionen.map((a) => ({ wert: a.wert!, aktion: a as Aktion | null })),
-      ...legal.gesperrt.map((g) => ({ wert: g.wert, aktion: null })),
-    ].sort((a, b) => a.wert - b.wert);
-    const gewaehlt = legal.aktionen.find((a) => a.id === this.ansageWahl);
-    return h('div', { class: 'dialog', role: 'group', 'aria-label': 'Ansage', 'data-testid': 'ansage' },
-      h('h2', {}, 'Wie viele Stiche machst du?'),
-      h('div', { class: 'zahlen' }, ...zahlen.map(({ wert, aktion }) => h('button', {
-        type: 'button',
-        class: aktion ? (aktion.id === this.ansageWahl ? 'gewaehlt' : '') : 'gesperrt',
-        'aria-pressed': aktion ? String(aktion.id === this.ansageWahl) : undefined,
-        'aria-label': aktion ? aktion.text : `${wert} ist gesperrt`,
-        'data-fokus': `ansage-${wert}`,
-        disabled: !aktion,
-        onclick: () => {
-          if (this.ansageWahl === aktion!.id) this.antworte?.(aktion!.id);
-          else {
-            this.ansageWahl = aktion!.id;
-            this.male();
-          }
-        },
-      }, String(wert)))),
-      ...legal.gesperrt.map((g) => h('p', { class: 'hinweis', 'data-testid': 'gesperrt' }, `${g.wert} ist gesperrt. ${g.grund}`)),
-      h('button', {
-        type: 'button', class: 'haupt', 'data-testid': 'ansagen', 'data-fokus': 'ansagen',
-        disabled: !gewaehlt, onclick: () => this.antworte?.(gewaehlt!.id),
-      }, gewaehlt ? gewaehlt.text : 'Zahl wählen'));
-  }
-
-  private maleDialog(d: Auswahl): HTMLElement {
-    // Mehrere verschiedene Karten zur Wahl: erst markieren, dann bestätigen (gegen Fehlgriffe).
-    const zweistufig = waehltKarten(d);
-    const gewaehlt = d.aktionen.find((a) => a.id === this.dialogWahl);
-    // Beschrieben wird die markierte Karte oder die eine Karte, um deren Spielweise es geht.
-    const beschrieben = zweistufig ? gewaehlt?.karte : d.aktionen[0].karte;
-    return h('div', { class: 'dialog', role: 'group', 'aria-label': d.titel, 'data-testid': 'dialog' },
-      h('h2', {}, d.titel),
-      d.aktionen[0].typ === 'werwolf' ? this.werwolfText() : null,
-      h('div', { class: `optionen${zweistufig ? ' karten' : ''}` }, ...d.aktionen.map((a) => h('button', {
-        type: 'button',
-        class: `${a.karte ? 'mit-karte' : ''}${a.id === this.dialogWahl ? ' gewaehlt' : ''}`,
-        'aria-pressed': zweistufig ? String(a.id === this.dialogWahl) : undefined,
-        'aria-label': zweistufig ? a.text : undefined,
-        'data-testid': 'option',
-        'data-fokus': `option-${a.id}`,
-        onclick: () => {
-          if (!zweistufig || this.dialogWahl === a.id) this.antworte?.(a.id);
-          else {
-            this.dialogWahl = a.id;
-            this.male();
-          }
-        },
+  private maleAnsage(legal: Legal): HTMLElement[] {
+    const werte = [...legal.aktionen.map((a) => a.wert!), ...legal.gesperrt.map((g) => g.wert)];
+    const hoechste = Math.max(...werte);
+    const wert = this.ansageWert;
+    const aktion = legal.aktionen.find((a) => a.wert === wert);
+    const schritt = (um: number, zeichen: string, name: string) => h('button', {
+      type: 'button', class: 'schritt', 'aria-label': name, 'data-testid': name, 'data-fokus': `ansage-${name}`,
+      disabled: wert + um < 0 || wert + um > hoechste,
+      onclick: () => {
+        this.ansageWert += um;
+        this.male();
       },
-      a.karte ? karte(a.karte) : a.trumpf && a.trumpf !== 'kein' ? trumpfFlaeche(a.trumpf) : null,
-      zweistufig ? null : h('span', {}, trenne(a.text))))),
-      beschrieben && kurzregel(beschrieben) ? beschreibung(beschrieben) : null,
-      zweistufig ? h('button', {
+    }, zeichen);
+    return [
+      h('p', { class: 'zeile' }, ...legal.gesperrt.map((g) => h('span', { 'data-testid': 'gesperrt' },
+        h('s', {}, String(g.wert)), ` ist gesperrt: Die Summe wäre genau ${this.z.runde}.`))),
+      h('div', { class: 'ansage', role: 'group', 'aria-label': 'Ansage', 'data-testid': 'ansage' },
+        schritt(-1, '−', 'weniger'),
+        h('output', { class: aktion ? 'ansagezahl' : 'ansagezahl gesperrt', 'data-testid': 'zahl', 'aria-live': 'polite' }, String(wert)),
+        schritt(1, '+', 'mehr'),
+        h('button', {
+          type: 'button', class: 'haupt', 'data-testid': 'ansagen', 'data-fokus': 'ansagen',
+          disabled: !aktion, onclick: () => this.antworte?.(aktion!.id),
+        }, aktion ? aktion.text : `${wert} ist gesperrt`)),
+    ];
+  }
+
+  // Entscheidungen: Was ist passiert, was wählst du, was folgt. Die Hand darunter bleibt sichtbar.
+  private maleEntscheidung(): void {
+    const ziel = this.teile.entscheidung;
+    const d = this.antworte ? this.dialog : null;
+    if (!d) {
+      ersetze(ziel);
+      ziel.removeAttribute('data-testid');
+      ziel.removeAttribute('aria-label');
+      return;
+    }
+    ziel.setAttribute('data-testid', 'dialog');
+    ziel.setAttribute('aria-label', d.titel);
+    // Mehrere verschiedene Karten zur Wahl: Gewählt wird in der Hand, erst markieren, dann bestätigen.
+    const ausHand = waehltKarten(d);
+    const gewaehlt = d.aktionen.find((a) => a.id === this.dialogWahl);
+    const { passiert, wahl, folgt } = this.erklaerung(d);
+    const satz = (art: string, inhalt: HTMLElement | string) => typeof inhalt === 'string' ? h('p', { class: art }, inhalt) : inhalt;
+    ersetze(ziel,
+      h('h2', {}, d.titel),
+      satz('passiert', passiert),
+      satz('auftrag', wahl),
+      ausHand ? null : h('div', { class: 'optionen' }, ...d.aktionen.map((a) => this.optionsKnopf(a))),
+      satz('folgt', folgt),
+      gewaehlt?.karte ? beschreibung(gewaehlt.karte) : null,
+      ausHand ? h('button', {
         type: 'button', class: 'haupt', 'data-testid': 'bestaetigen', 'data-fokus': 'bestaetigen',
         disabled: !gewaehlt, onclick: () => this.antworte?.(gewaehlt!.id),
-      }, gewaehlt ? gewaehlt.text : 'Karte wählen') : null,
+      }, gewaehlt ? gewaehlt.text : 'Karte in der Hand wählen') : null,
       d.abbrechbar ? h('button', {
         type: 'button', 'data-fokus': 'abbrechen',
         onclick: () => {
@@ -550,6 +665,61 @@ export class Tisch {
           this.male();
         },
       }, 'Andere Karte wählen') : null);
+  }
+
+  private erklaerung(d: Auswahl): { passiert: HTMLElement | string; wahl: string; folgt: string } {
+    const z = this.z;
+    const a = d.aktionen[0];
+    switch (a.typ) {
+      case 'trumpf':
+        return {
+          passiert: `Du gibst, aufgedeckt ist ${z.trumpfkarte ? kartenObjekt(z.trumpfkarte) : 'eine Sonderkarte'}.`,
+          wahl: 'Wähle die Trumpffarbe.',
+          folgt: 'Sie gilt für diese Runde; danach wird angesagt.',
+        };
+      case 'werwolf':
+        return {
+          passiert: this.werwolfText() ?? '',
+          wahl: 'Wähle den Trumpf: eine Farbe oder keinen.',
+          folgt: 'Er gilt für diese Runde; danach wird angesagt.',
+        };
+      case 'weitergabe':
+        return {
+          passiert: 'Im Stich lag der Jongleur.',
+          wahl: 'Wähle eine Karte aus deiner Hand.',
+          folgt: `Alle geben gleichzeitig weiter: Bot 1 bekommt deine Karte, du eine von Bot ${z.spieler - 1}.`,
+        };
+      case 'wolke': {
+        const ansage = z.ansagen[z.mensch] ?? 0;
+        const grenze = d.aktionen.length > 1 ? '' : ansage === 0 ? ' Weniger als 0 geht nicht.' : ` Mehr als ${z.runde} geht nicht.`;
+        return {
+          passiert: `Du hast den Stich mit der Wolke gewonnen (Ansage ${ansage}, Stiche ${z.stiche[z.mensch]}).`,
+          wahl: `Ändere deine Ansage um eins.${grenze}`,
+          folgt: 'Die neue Ansage zählt für die Punkte dieser Runde.',
+        };
+      }
+      default: {
+        const name = a.karte!.name;
+        const [wahl, folgt] = name === 'Gestaltwandler'
+          ? ['Zauberer oder Narr?', 'Er zählt dann genau wie die gewählte Karte.']
+          : name === 'Wolke'
+            ? ['Wähle die Farbe, in der sie zählt.', 'Sie zählt 9¾. Gewinnst du damit den Stich, änderst du deine Ansage um eins.']
+            : ['Wähle die Farbe, in der er zählt.', 'Er zählt 7½. Nach dem Stich gibt jeder eine Karte nach links weiter.'];
+        return { passiert: `Du spielst ${kartenObjekt(a.karte!)}.`, wahl, folgt };
+      }
+    }
+  }
+
+  private optionsKnopf(a: Aktion): HTMLElement {
+    const farbe = a.karte?.farbe ?? (a.trumpf && a.trumpf !== 'kein' ? a.trumpf : null);
+    const text = farbe ? `${FARBEN[farbe].zeichen} ${FARBEN[farbe].name}`
+      : a.trumpf === 'kein' ? 'Kein Trumpf'
+        : a.karte?.als ? (a.karte.als === 'narr' ? 'Narr' : 'Zauberer')
+          : a.text;
+    return h('button', {
+      type: 'button', class: farbe ? `farbe-${farbe}` : '', 'aria-label': a.text, 'data-testid': 'option', 'data-fokus': `option-${a.id}`,
+      onclick: () => this.antworte?.(a.id),
+    }, text);
   }
 
   // Gleichwertige Karten (Zauberer, Narren) tragen denselben Namen; die Engine nennt nur eine davon.
@@ -570,45 +740,117 @@ export class Tisch {
   }
 
   private maleHand(): void {
-    const spielt = Boolean(this.antworte && this.legal?.aktionen.some((a) => a.typ === 'karte'));
-    ersetze(this.teile.hand, ...this.z.hand.map((k) => {
+    const ziel = this.teile.hand;
+    const spielt = Boolean(this.antworte && !this.dialog && this.legal?.aktionen.some((a) => a.typ === 'karte'));
+    const weitergabe = this.antworte && this.dialog && waehltKarten(this.dialog) ? this.dialog : null;
+    const stil = getComputedStyle(ziel);
+    const breite = ziel.clientWidth - parseFloat(stil.paddingLeft) - parseFloat(stil.paddingRight);
+    const hoehe = ziel.clientHeight - parseFloat(stil.paddingTop) - parseFloat(stil.paddingBottom);
+    const anordnung = ordne(gruppen(this.z.hand, this.z.trumpf), breite, hoehe);
+    ziel.style.setProperty('--kartenbreite', `${anordnung.breite}px`);
+    ziel.style.setProperty('--kartenhoehe', `${anordnung.hoehe}px`);
+    ersetze(ziel, ...anordnung.reihen.map((reihe) => h('div', { class: 'reihe' }, ...reihe.map(({ k, neueGruppe }) => {
       const moeglich = spielt && this.aktionenZu(k.name).length > 0;
+      const aktion = weitergabe?.aktionen.find((a) => a.karte?.id === k.id)
+        ?? weitergabe?.aktionen.find((a) => a.karte?.name === k.name);
       const knopf = kartenKnopf(k, {
         fokus: `hand-${k.id}`,
         gewaehlt: k.id === this.handWahl,
-        disabled: spielt && !moeglich,
         onclick: () => {
-          if (!moeglich) return;
-          if (this.handWahl === k.id) this.spieleKarte();
+          if (aktion) {
+            if (this.handWahl === k.id) this.antworte?.(aktion.id);
+            else {
+              this.handWahl = k.id;
+              this.dialogWahl = aktion.id;
+              this.male();
+            }
+          } else if (!moeglich) zeigeRegel(k);
+          else if (this.handWahl === k.id) this.spieleKarte();
           else {
             this.handWahl = k.id;
-            this.dialog = null;
             this.male();
           }
         },
       });
-      if (spielt && !moeglich) knopf.classList.add('gedimmt');
-      if (!spielt) knopf.setAttribute('aria-disabled', 'true');
-      // Die Karte, die der eigene Werwolf eingetauscht hat.
-      if (this.z.werwolf === this.z.mensch && k.id === this.z.trumpfkarte?.id) {
+      if (neueGruppe) knopf.classList.add('neue-gruppe');
+      if (anordnung.hoehe < 64) knopf.classList.add('flach');
+      if (anordnung.hoehe < 54) knopf.classList.add('winzig');
+      if (aktion) knopf.setAttribute('data-testid', 'option');
+      if (spielt && !moeglich) {
+        knopf.classList.add('gedimmt');
+        knopf.setAttribute('aria-label', `${kartenText(k)}, jetzt nicht spielbar`);
+      }
+      // Die Karte, die der eigene Werwolf eingetauscht hat, oder die aus der Weitergabe.
+      const durch = this.z.werwolf === this.z.mensch && k.id === this.z.trumpfkarte?.id ? 'den Werwolf'
+        : k.id === this.erhalten ? 'die Weitergabe' : null;
+      if (durch) {
         knopf.classList.add('neu');
-        knopf.setAttribute('aria-label', `${kartenText(k)}, neu durch den Werwolf`);
+        knopf.setAttribute('aria-label', `${kartenText(k)}, neu durch ${durch}`);
         knopf.append(h('span', { class: 'neu-wort' }, 'neu'));
       }
       return knopf;
-    }));
+    }))));
   }
 }
 
+const LUECKE = 3;
+const GRUPPENABSTAND = 8;
+const KLEINSTE = 44;
+
+interface Platz {
+  k: Karte;
+  neueGruppe: boolean;
+}
+
+// Eine Reihe je Gruppe. Reicht die Höhe nicht (viele Karten, quer), teilen sich benachbarte Gruppen eine Reihe.
+function ordne(teile: Karte[][], breite: number, hoehe: number): { reihen: Platz[][]; breite: number; hoehe: number } {
+  const jeReihe = Math.max(1, Math.floor((breite + LUECKE) / (KLEINSTE + LUECKE)));
+  const hoechstens = Math.max(1, Math.floor((hoehe + LUECKE) / (KLEINSTE + LUECKE)));
+  const inReihen = (karten: Platz[]) => Array.from({ length: Math.ceil(karten.length / jeReihe) },
+    (_, i) => karten.slice(i * jeReihe, (i + 1) * jeReihe));
+  const alsPlaetze = (g: Karte[]) => g.map((k) => ({ k, neueGruppe: false }));
+  const passt = (r: Platz[]) => r.length * (KLEINSTE + LUECKE) - LUECKE + r.filter((p) => p.neueGruppe).length * GRUPPENABSTAND <= breite;
+  let reihen = teile.flatMap((g) => inReihen(alsPlaetze(g)));
+  while (reihen.length > hoechstens) {
+    // Das kürzeste passende Nachbarpaar zusammenlegen; passt keines, laufen die Karten einfach durch.
+    let beste: { i: number; reihe: Platz[] } | null = null;
+    for (let i = 0; i + 1 < reihen.length; i++) {
+      const [erste, ...rest] = reihen[i + 1];
+      const reihe = [...reihen[i], { ...erste, neueGruppe: true }, ...rest];
+      if (passt(reihe) && (!beste || reihe.length < beste.reihe.length)) beste = { i, reihe };
+    }
+    if (!beste) {
+      reihen = inReihen(alsPlaetze(teile.flat()));
+      break;
+    }
+    reihen.splice(beste.i, 2, beste.reihe);
+  }
+  const breiteste = Math.min(...reihen.map((r) =>
+    (breite - (r.length - 1) * LUECKE - r.filter((p) => p.neueGruppe).length * GRUPPENABSTAND) / r.length), 60);
+  const hoch = Math.min((hoehe - (reihen.length - 1) * LUECKE) / Math.max(1, reihen.length), 76);
+  return { reihen, breite: Math.max(KLEINSTE, Math.floor(breiteste)), hoehe: Math.max(KLEINSTE, Math.floor(hoch)) };
+}
+
+function zeigeRegel(k: Karte): void {
+  oeffneFenster(k.name, 'kartenregel', () => [
+    h('div', { class: 'regelkarte' }, karte(k), h('p', {}, `${regelText(k)}.`)),
+  ]);
+}
+
 function beschreibung(k: Karte): HTMLElement {
-  const regel = kurzregel(k);
-  return h('div', { class: 'beschreibung', 'data-testid': 'beschreibung' },
-    h('strong', {}, k.name),
-    regel ? h('p', {}, regel) : null);
+  return h('p', { class: 'beschreibung', 'data-testid': 'beschreibung' },
+    h('strong', {}, k.name), ' – ', h('span', {}, regelText(k)));
 }
 
 function waehltKarten(d: Auswahl): boolean {
   return new Set(d.aktionen.map((a) => a.karte?.id)).size > 1;
+}
+
+// Ansage gegen Stiche in einem Wort.
+function lage(ansage: number | null, stiche: number): string {
+  if (ansage === null) return '–';
+  if (stiche === ansage) return 'passt';
+  return stiche < ansage ? `fehlt ${ansage - stiche}` : `über ${stiche - ansage}`;
 }
 
 // Gleiche Punkte teilen sich den Platz.

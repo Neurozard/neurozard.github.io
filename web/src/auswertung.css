@@ -1,8 +1,9 @@
 /* Auswertungsseite: Text und Datendiagramme. Grundfarben und Schrift aus stil.css. */
+/* Die Reihen unterscheiden sich durch Linienart und Marker; die Farbe kommt nur dazu. */
 :root {
-  --reihe-a: #0c4ad8;
-  --reihe-b: #b50e0a;
-  --reihe-c: #179a0b;
+  --reihe-a: var(--tinte);
+  --reihe-b: var(--karte-rot);
+  --reihe-c: var(--karte-blau);
 }
 
 nav a {
@@ -11,9 +12,10 @@ nav a {
   min-height: 44px;
   min-width: 44px;
 }
-header nav a { padding: 6px 10px; border: 2px solid var(--papier); border-radius: 8px; color: #fff; font-size: 15px; text-decoration: none; }
+header nav { padding: 6px 8px; border-bottom: 2px solid var(--tinte); }
+header nav a { padding: 6px 10px; border: 2px solid var(--tinte); border-radius: 8px; background: var(--blatt); font-size: 15px; text-decoration: none; }
 
-.auswertung { max-width: 720px; margin: 8px auto; padding: 14px 12px; border-radius: 12px; background: var(--papier); }
+.auswertung { max-width: 720px; margin: 8px auto; padding: 14px 12px; border: 1px solid var(--tinte); border-radius: 12px; background: var(--blatt); }
 .auswertung h2 { margin-top: 28px; }
 .auswertung h3 { margin-top: 14px; }
 .auswertung h4 { margin: 8px 0 2px; font-size: 14px; }
@@ -31,7 +33,7 @@ figcaption { margin: 10px 0 4px; font-size: 14px; }
 .diagramm { display: block; width: 100%; height: auto; }
 .diagramm text { fill: var(--leise); font-size: 13px; }
 .diagramm text.wert { fill: var(--tinte); font-weight: 700; }
-.raster { stroke: #d9cfbd; stroke-width: 1; }
+.raster { stroke: var(--schatten); stroke-width: 1; }
 .achse { fill: none; stroke: var(--leise); stroke-width: 1; }
 .null { stroke: var(--tinte); stroke-width: 1.5; }
 
@@ -42,7 +44,7 @@ figcaption { margin: 10px 0 4px; font-size: 14px; }
 .linie { fill: none; stroke: var(--farbe); stroke-width: 2; stroke-dasharray: var(--strich, none); }
 .balken { fill: none; stroke: var(--farbe); stroke-width: 1.5; }
 .marke { fill: var(--farbe); stroke: var(--farbe); stroke-width: 2; }
-.marke.hohl { fill: var(--papier); }
+.marke.hohl { fill: var(--blatt); }
 
 summary { min-height: 44px; padding: 11px 0; font-weight: 700; cursor: pointer; }
 .rollbar { overflow-x: auto; }
@@ -51,10 +53,10 @@ summary { min-height: 44px; padding: 11px 0; font-weight: 700; cursor: pointer; 
 .rollbar tbody th { text-align: left; }
 .rollbar td span, .rollbar th span { color: var(--leise); font-size: 12px; font-weight: 400; }
 .herkunft { margin-top: 24px; font-weight: 700; }
-.fuss { width: min(720px, 100% - 16px); margin: 0 auto 8px; padding: 12px; border-radius: 12px; background: var(--papier); font-size: 14px; }
+.fuss { width: min(720px, 100% - 16px); margin: 0 auto 8px; padding: 12px; border: 1px solid var(--tinte); border-radius: 12px; background: var(--blatt); font-size: 14px; }
 .fuss p { margin: 0 0 4px; }
-.fuss nav { justify-content: flex-start; gap: 20px; padding: 0; background: none; }
-.fuss nav a { color: #0a3a9e; font-size: 16px; }
+.fuss nav { justify-content: flex-start; gap: 20px; }
+.fuss nav a { font-size: 16px; }
 
 @media (forced-colors: active) {
   .reihe-a, .reihe-b, .reihe-c, .neutral { --farbe: CanvasText; }

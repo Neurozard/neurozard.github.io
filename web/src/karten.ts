@@ -20,6 +20,12 @@ const SONDERKARTEN: Record<string, { zeichen: string; regel: string }> = {
   Gestaltwandler: { zeichen: '≈', regel: 'Zauberer oder Narr' },
 };
 
+// Zauberer und Narr haben kein eigenes Zeichen, aber eine Kurzregel.
+const GRUNDKARTEN: Record<string, string> = {
+  Zauberer: 'Der erste gewinnt, außer Drache oder Fee liegen',
+  Narr: 'Verliert gegen fast jede Karte',
+};
+
 // Weiche Trennstellen für schmale Karten.
 const TRENNUNG: Record<string, string> = {
   Gestaltwandler: 'Ge\u00adstalt\u00adwand\u00adler',
@@ -28,11 +34,7 @@ const TRENNUNG: Record<string, string> = {
   Zauberer: 'Zau\u00adberer',
 };
 
-export function trenne(text: string): string {
-  return text.replace(/Gestaltwandler/g, TRENNUNG.Gestaltwandler);
-}
-
-function zahl(k: Karte): { farbe: Farbe; wert: string } | null {
+export function zahl(k: Karte): { farbe: Farbe; wert: string } | null {
   const m = /^(\S+) (\d+)$/.exec(k.name);
   const farbe = m && (Object.keys(FARBEN) as Farbe[]).find((f) => FARBEN[f].name === m[1]);
   return farbe ? { farbe, wert: m[2] } : null;
@@ -64,8 +66,16 @@ export function kartenText(k: Karte): string {
   return zusatz(k) ? `${k.name}, ${zusatz(k)}` : k.name;
 }
 
+// Nur Sonderkarten: ihre Wirkung, wie sie auch in der Meldung zum Ausspielen steht.
 export function kurzregel(k: Karte): string {
   return SONDERKARTEN[k.name]?.regel ?? '';
+}
+
+// Jede offene Karte lässt sich antippen; dies ist ihr Text.
+export function regelText(k: Karte): string {
+  const z = zahl(k);
+  if (z) return 'Zahlenkarte: Trumpf geht vor, dann die Stichfarbe; hoch gewinnt';
+  return kurzregel(k) || (GRUNDKARTEN[k.name] ?? '');
 }
 
 function inhalt(k: Karte): { klasse: string; teile: HTMLElement[] } {
@@ -94,7 +104,7 @@ function inhalt(k: Karte): { klasse: string; teile: HTMLElement[] } {
     const f = FARBEN[k.farbe];
     teile.push(h('span', { class: `band farbe-${k.farbe}` }, `${f.zeichen} ${f.name}`));
   } else if (k.als) {
-    teile.push(h('span', { class: 'band' }, `als ${k.als === 'narr' ? 'Narr' : 'Zauberer'}`));
+    teile.push(h('span', { class: 'band' }, `als ${k.als === 'narr' ? 'Narr' : TRENNUNG.Zauberer}`));
   }
   return { klasse: 'weiss sonder', teile };
 }
@@ -104,7 +114,19 @@ export function karte(k: Karte): HTMLElement {
   return h('span', { class: `karte ${klasse}`, role: 'img', 'aria-label': kartenText(k) }, ...teile);
 }
 
-export function kartenKnopf(k: Karte, eig: { onclick: () => void; disabled?: boolean; gewaehlt?: boolean; fokus: string }): HTMLElement {
+// Rangfolge der Sonderkarten in der Hand, hinter allen Farben.
+const SONDERFOLGE = ['Zauberer', 'Narr', ...Object.keys(SONDERKARTEN)];
+
+// Hand in Gruppen: Trumpf zuerst, dann die übrigen Farben, Sonderkarten zuletzt; innerhalb einer Farbe aufsteigend.
+export function gruppen(hand: Karte[], trumpf: Trumpf): Karte[][] {
+  const farben = (Object.keys(FARBEN) as Farbe[]).sort((a, b) => Number(b === trumpf) - Number(a === trumpf));
+  return [
+    ...farben.map((f) => hand.filter((k) => zahl(k)?.farbe === f).sort((a, b) => Number(zahl(a)!.wert) - Number(zahl(b)!.wert))),
+    hand.filter((k) => !zahl(k)).sort((a, b) => SONDERFOLGE.indexOf(a.name) - SONDERFOLGE.indexOf(b.name)),
+  ].filter((g) => g.length);
+}
+
+export function kartenKnopf(k: Karte, eig: { onclick: () => void; gewaehlt?: boolean; fokus: string }): HTMLElement {
   const { klasse, teile } = inhalt(k);
   return h('button', {
     type: 'button',
@@ -113,7 +135,6 @@ export function kartenKnopf(k: Karte, eig: { onclick: () => void; disabled?: boo
     'aria-pressed': eig.gewaehlt ? 'true' : 'false',
     'data-fokus': eig.fokus,
     'data-karte': k.name,
-    disabled: eig.disabled,
     onclick: eig.onclick,
   }, ...teile);
 }
@@ -126,11 +147,6 @@ export function trumpfZeichen(t: Trumpf): HTMLElement {
   if (t === null) return h('span', { class: 'trumpf' }, 'wird gewählt');
   if (t === 'kein') return h('span', { class: 'trumpf' }, 'kein Trumpf');
   return h('span', { class: `trumpf farbe-${t}` }, `${FARBEN[t].zeichen} ${FARBEN[t].name}`);
-}
-
-// Nur die Farbfläche mit Zeichen, neben einem Text, der die Farbe nennt.
-export function trumpfFlaeche(farbe: Farbe): HTMLElement {
-  return h('span', { class: `trumpf farbe-${farbe}`, 'aria-hidden': 'true' }, FARBEN[farbe].zeichen);
 }
 
 export function trumpfText(t: Trumpf): string {

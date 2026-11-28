@@ -10,70 +10,77 @@
   font-weight: 700;
   font-display: swap;
 }
+/* Nur für Überschriften und den Namen; Teilmenge, siehe scripts/schrift-teilmenge.py. */
+@font-face {
+  font-family: 'Roboto Slab';
+  src: url('/schrift/RobotoSlab-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
 
+/* Palette „Mystic Vintage“. Gold färbt nur Flächen und Rahmen, nie Text. Die Kartenfarben bedeuten nur Kartenfarben. */
 :root {
-  --holz: #6b4423;
-  --holz-dunkel: #4a2f1a;
-  --papier: #f7f1e6;
-  --tinte: #1d1408;
-  --leise: #55452f;
-  --akzent: #2b1a0c;
-  --fehler: #8c0d09;
-  --marke: #ffd966;
+  --pergament: #f1e5cb;
+  --tinte: #352b25;
+  --gold: #c29b4b;
+  --karte-rot: #9b3c31;
+  --karte-blau: #456b83;
+  --karte-gruen: #58714e;
+  --karte-gelb: var(--gold);
+
+  /* Helleres und dunkleres Pergament, abgeschwächte Tinte, Schrift auf dunklen Kartenfarben */
+  --blatt: #faf3e2;
+  --schatten: #e2d3b1;
+  --leise: #5c4f43;
+  --kartenschrift: #fff9ec;
 }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  min-height: 100vh;
-  background: var(--holz);
+  background: var(--pergament);
   color: var(--tinte);
   font: 400 16px/1.4 'Fira Sans', system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
-h1, h2, h3 { line-height: 1.2; margin: 0 0 8px; }
+h1, h2, h3, h4, .z-name { font-family: 'Roboto Slab', 'Fira Sans', serif; font-weight: 700; line-height: 1.2; margin: 0 0 8px; }
 h1 { font-size: 28px; }
 h2 { font-size: 18px; }
 h3 { font-size: 16px; margin-top: 20px; }
 p { margin: 0 0 10px; }
-a { color: #0a3a9e; }
+a { color: var(--tinte); text-decoration: underline; text-underline-offset: 3px; }
 
 button {
   min-height: 44px;
   min-width: 44px;
   padding: 8px 14px;
-  border: 2px solid var(--akzent);
+  border: 2px solid var(--tinte);
   border-radius: 8px;
-  background: var(--papier);
+  background: var(--blatt);
   color: var(--tinte);
   font: inherit;
   cursor: pointer;
   touch-action: manipulation;
 }
-button:disabled { cursor: default; opacity: 0.5; }
-button.haupt { width: 100%; background: var(--akzent); color: #fff; font-weight: 700; }
-button.haupt:disabled { opacity: 1; background: #d9cfbd; border-color: #d9cfbd; color: #4d4234; }
+button:disabled { cursor: default; border-style: dashed; border-color: var(--leise); background: var(--schatten); color: var(--leise); }
+button.haupt { width: 100%; background: var(--tinte); color: var(--pergament); font-weight: 700; }
+button.haupt:disabled { border-style: dashed; background: var(--schatten); color: var(--tinte); }
 
-:focus-visible { outline: 3px solid var(--marke); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--tinte); outline-offset: 2px; }
 
-nav {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  padding: 6px 8px;
-  background: var(--holz-dunkel);
-}
-nav button { padding: 6px 10px; border-color: var(--papier); background: transparent; color: #fff; font-size: 15px; }
-nav [data-testid='beenden'] { margin-right: auto; }
+nav { display: flex; justify-content: flex-end; gap: 6px; }
+#kopf nav { padding: 6px 8px; border-bottom: 2px solid var(--tinte); }
+#kopf nav button { padding: 6px 10px; font-size: 15px; }
 
 main { max-width: 960px; margin: 0 auto; padding: 8px; }
 
-.tafel { max-width: 480px; margin: 8px auto; padding: 16px; border-radius: 12px; background: var(--papier); }
+.tafel { max-width: 480px; margin: 8px auto; padding: 16px; border: 1px solid var(--tinte); border-radius: 12px; background: var(--blatt); }
 .hinweis { color: var(--leise); font-size: 14px; }
-.fehler { color: var(--fehler); font-weight: 700; overflow-wrap: anywhere; }
+.fehler { padding: 6px 8px; border: 3px double var(--tinte); font-weight: 700; overflow-wrap: anywhere; }
 
+/* Start: hochkant untereinander, quer zwei Spalten. */
 .verweis { margin: 6px 0 0; text-align: center; }
 .verweis a { display: inline-block; padding: 11px 0; }
 
@@ -84,18 +91,23 @@ legend { margin-bottom: 4px; padding: 0; font-weight: 700; }
 .wahl input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .wahl span {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  height: 100%;
   min-height: 44px;
-  border: 2px solid var(--akzent);
+  border: 2px solid var(--tinte);
   border-radius: 8px;
+  background: var(--blatt);
+  line-height: 1.2;
 }
-.wahl input:checked + span { background: var(--akzent); color: #fff; font-weight: 700; }
-.wahl input:focus-visible + span { outline: 3px solid #0a3a9e; outline-offset: 2px; }
+.wahl small { font-size: 13px; }
+.wahl input:checked + span { background: var(--tinte); color: var(--pergament); font-weight: 700; }
+.wahl input:focus-visible + span { outline: 3px solid var(--tinte); outline-offset: 2px; }
 fieldset .hinweis { margin: 4px 0 0; }
 
 .gespeichert { margin-bottom: 12px; }
-.gespeichert h2 { margin: 0 0 4px; font-size: 18px; }
+.gespeichert h2 { margin: 0 0 4px; }
 [data-testid='neue-partie'] { width: 100%; margin-top: 8px; }
 
 .modelle { margin-bottom: 8px; font-size: 14px; }
@@ -106,79 +118,135 @@ progress {
   width: 100%;
   height: 10px;
   margin-top: 4px;
-  border: 0;
+  border: 1px solid var(--tinte);
   border-radius: 5px;
   overflow: hidden;
-  background: #d9cfbd;
+  background: var(--schatten);
 }
-progress::-webkit-progress-bar { background: #d9cfbd; }
-progress::-webkit-progress-value { background: var(--akzent); }
-progress::-moz-progress-bar { background: var(--akzent); }
+progress::-webkit-progress-bar { background: var(--schatten); }
+progress::-webkit-progress-value { background: var(--tinte); }
+progress::-moz-progress-bar { background: var(--tinte); }
 
 table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
-th, td { padding: 3px 4px; border-bottom: 1px solid #d9cfbd; text-align: right; }
+th, td { padding: 3px 4px; border-bottom: 1px solid var(--schatten); text-align: right; }
 th:first-child { text-align: left; }
 thead th { font-size: 13px; color: var(--leise); font-weight: 400; }
 tbody th { font-weight: 400; white-space: nowrap; }
 tr.ich th { font-weight: 700; }
-tr.dran { background: var(--marke); }
 
-/* Tisch: hochkant untereinander, quer links Stand und Stich, rechts die Hand. */
-.tisch { display: flex; flex-direction: column; gap: 8px; }
-.oben, .mitte { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.lage, .spieler, .meldung, .handeln { padding: 6px 10px; border-radius: 10px; background: var(--papier); }
-.lage { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+/* Tisch: genau die Fensterhöhe. Oben Status, in der Mitte der Block, unten fest Meldung, Aktion und Hand. */
+body.im-spiel main { max-width: 960px; padding: 0; }
+.tisch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 52px minmax(0, 1fr) 40px 100px var(--handhoehe);
+  grid-template-areas: 'status' 'mitte' 'meldung' 'handeln' 'hand';
+  row-gap: 4px;
+  --handhoehe: max(150px, min(290px, calc(100dvh - 462px)));
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  padding: 0 8px;
+}
+.status { grid-area: status; display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; border-bottom: 2px solid var(--tinte); }
+.status .stand { display: flex; flex-direction: column; font-size: 13px; line-height: 1.3; white-space: nowrap; }
+.status nav { flex: none; gap: 4px; }
+.status nav button { padding: 4px 6px; font-size: 14px; }
+.trumpf-feld { display: flex; align-items: center; gap: 4px; min-width: 0; line-height: 1.2; }
+.trumpf-feld .trumpf:not([class*='farbe-']) { max-width: 62px; white-space: normal; line-height: 1.1; }
+.trumpf-feld > div { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; font-size: 13px; }
+.klein { font-size: 12px; color: var(--leise); }
+button.stapel { display: flex; justify-content: center; align-items: center; padding: 0; border: 0; background: none; }
+.stapel .karte { width: 34px; height: 42px; }
+/* Den Namen der aufgedeckten Karte nennt das Fenster beim Antippen. */
+.stapel .karte .fuss, .stapel .karte .titel, .stapel .karte .band { display: none; }
+.stapel .karte .ecke { position: static; }
+.stapel .karte .ecke b { font-size: 16px; }
+.stapel .karte .ecke span { font-size: 15px; }
+.stapel .karte.gross b { font-size: 22px; }
+
+/* Anschreibeblock: eine Spalte je Spieler in Sitzfolge, die gespielte Karte darunter. */
+.mitte { grid-area: mitte; display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow: hidden; }
+.block { table-layout: fixed; margin: 0; line-height: 1.2; }
+.block th, .block td { overflow: hidden; padding: 1px 0; border: 0; text-align: center; vertical-align: middle; white-space: nowrap; }
+.block thead td { width: 42px; }
+.block thead th { padding-top: 3px; border-radius: 6px 6px 0 0; color: var(--tinte); font-size: 14px; }
+.block thead th span { display: block; }
+.block .platz, .block .geber { height: 15px; font-size: 12px; }
+.block .ich .name { font-weight: 700; }
+.block tbody th { color: var(--leise); font-size: 12px; text-align: left; }
+.block .z-ansage td, .block .z-stiche td { height: 25px; border-top: 1px solid var(--schatten); font-size: 20px; font-weight: 700; }
+.block .z-lage td { height: 18px; font-size: 12px; }
+.block .z-punkte td { height: 20px; border-top: 1px solid var(--schatten); font-size: 13px; }
+.block .z-slot > * { border-top: 2px solid var(--tinte); }
+.block .z-slot td { padding: 4px 1px 2px; vertical-align: top; }
+/* Am Zug: Spalte mit Gold hinterlegt und seitlich gerahmt. */
+.block .dran { background: var(--gold); box-shadow: inset 2px 0 var(--tinte), inset -2px 0 var(--tinte); }
+.ablage { display: flex; justify-content: center; white-space: normal; width: min(56px, 100%); height: 70px; margin: 0 auto; border: 1px dashed var(--leise); border-radius: 7px; }
+.ablage:not([data-karte='']) { border-color: transparent; }
+.ablage .karte { flex: none; width: calc(100% + 2px); height: 70px; min-width: 44px; margin: -1px; padding: 2px 1px; }
+.ablage .karte .ecke { left: 4px; }
+.ablage .karte.sonder { gap: 0; }
+.ablage .karte .band { line-height: 1; }
+/* Gestaltwandler mit „als …“: In der Ablage stehen Zeichen und Wahl; den Namen nennt die Karte beim Antippen. */
+.ablage .karte.sonder:has(.band:not([class*='farbe-'])) .titel { display: none; }
+.wort { display: block; height: 19px; padding-top: 2px; font-size: 12px; }
+/* Gewinner des Stichs: Goldfläche, doppelter Rahmen und das Wort. */
+.block .z-slot td.gewinnt { background: var(--gold); box-shadow: inset 0 -3px var(--tinte); font-weight: 700; }
+/* Die Karte rückt ein, damit ihr Rahmen auch in schmalen Spalten Platz hat. */
+.gewinnt .ablage .karte { width: max(44px, calc(100% - 6px)); margin: 0 auto; box-shadow: 0 0 0 3px var(--tinte); }
+.gewinnt .wort { font-weight: 700; }
+.randnotiz { min-height: 0; }
 .werwolf { margin: 0; font-size: 14px; font-weight: 700; }
-.lage .werwolf { flex-basis: 100%; }
-.klein { font-size: 13px; color: var(--leise); }
-.stapel { display: flex; gap: 6px; }
-.stapel .karte { width: 44px; height: 64px; }
-/* Den Namen der aufgedeckten Karte nennt die Zeile daneben. */
-.stapel .karte .fuss, .stapel .karte .titel { display: none; }
-.stapel .karte .ecke b { font-size: 17px; }
-.stapel .karte.gross b { font-size: 24px; }
-.spieler table { margin: 0; font-size: 15px; }
-.spieler tbody tr:last-child > * { border-bottom: 0; }
-.pfeil { display: inline-block; width: 1.2em; font-weight: 700; }
-.marke { margin-left: 6px; padding: 0 4px; border: 1px solid var(--leise); border-radius: 4px; font-size: 12px; font-weight: 400; }
 
-.stich { display: flex; justify-content: center; align-items: center; gap: 4px; min-height: 140px; }
-.stich figure { flex: 0 1 64px; min-width: 0; margin: 0; text-align: center; }
-.stich .karte { width: 100%; height: 100px; }
-.stich figcaption { margin-top: 2px; color: #fff; font-size: 13px; white-space: nowrap; }
-/* „Gewinnt den Stich“: Doppelrahmen, helles Feld und Wort; Gold bleibt „am Zug“ und der Markierung. */
-.stich .gewinnt .karte { outline: 5px double var(--papier); outline-offset: 0; }
-.stich .gewinnt figcaption { margin-top: 6px; border-radius: 4px; background: var(--papier); color: var(--tinte); font-weight: 700; }
-.stich figcaption span { display: block; font-size: 12px; }
-.stich .leer { margin: 0; color: #fff; }
-
-.meldung { margin: 0; min-height: 34px; }
-.handeln { display: flex; flex-direction: column; gap: 8px; min-height: 104px; }
+.meldung { grid-area: meldung; display: flex; flex-direction: column; justify-content: center; min-height: 0; overflow: hidden; font-size: 14px; line-height: 1.3; }
+.meldung p { margin: 0; }
+.handeln { grid-area: handeln; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; min-height: 0; overflow: hidden; }
 .handeln p { margin: 0; }
+.zeile { min-height: 20px; font-size: 14px; line-height: 1.3; }
 .grund { font-weight: 700; }
-.notiz { font-size: 14px; font-weight: 700; }
+.knopfzeile { display: flex; gap: 8px; }
+.knopfzeile button { flex: none; height: 48px; }
+.knopfzeile button.haupt, .knopfzeile button.weiter { flex: 1; }
 
-.dialog { display: flex; flex-direction: column; gap: 8px; }
-.dialog h2 { margin: 0; }
-.zahlen { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
-.zahlen button { padding: 0; }
-.zahlen .gewaehlt { background: var(--akzent); color: #fff; font-weight: 700; }
-.zahlen .gesperrt { opacity: 1; border-style: dashed; border-color: var(--fehler); color: var(--fehler); text-decoration: line-through; }
-.optionen { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
-.optionen button { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; overflow-wrap: anywhere; }
-.optionen button.mit-karte { flex-direction: column; gap: 4px; padding: 8px 4px; }
-.optionen .karte { flex: none; width: 64px; height: 104px; }
-.optionen .gewaehlt { background: var(--marke); }
-.optionen.karten { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
-.optionen.karten button { padding: 3px; }
-.optionen.karten .karte { width: 100%; }
-/* Der Dialog zeigt die Karten selbst. */
-.tisch.kartenwahl .hand { display: none; }
+.ansage { display: flex; align-items: center; gap: 6px; }
+.ansage .schritt { flex: none; width: 48px; height: 48px; padding: 0; font-size: 26px; line-height: 1; }
+.ansage .haupt { flex: 1; height: 48px; padding: 4px 6px; line-height: 1.2; }
+.ansagezahl { flex: none; display: flex; align-items: center; justify-content: center; width: 58px; height: 48px; border: 2px solid transparent; border-radius: 8px; font-size: 36px; font-weight: 700; line-height: 1; }
+/* Die gesperrte Zahl: durchgestrichen im gestrichelten Rahmen auf dunklerem Grund. */
+.ansagezahl.gesperrt { border: 3px dashed var(--tinte); background: var(--schatten); text-decoration: line-through; text-decoration-thickness: 4px; }
 
-.hand { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 6px; padding: 6px 2px 12px; }
-.hand .karte { width: 100%; height: 96px; }
+/* Entscheidungen liegen über Block, Meldung und Aktion; die Hand bleibt frei. */
+.entscheidung { display: none; }
+.tisch.entscheidet .mitte, .tisch.entscheidet .meldung, .tisch.entscheidet .handeln { visibility: hidden; }
+.tisch.entscheidet .entscheidung {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  grid-row: mitte-start / handeln-end;
+  grid-column: mitte;
+  min-height: 0;
+  overflow: hidden;
+  padding: 8px 0 4px;
+  font-size: 15px;
+  line-height: 1.3;
+}
+.entscheidung h2, .entscheidung p { margin: 0; }
+.entscheidung .auftrag { font-weight: 700; }
+.optionen { display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 6px; }
+.optionen button { padding: 4px; font-size: 15px; font-weight: 700; line-height: 1.2; }
 
-/* Karten: nur Flächen, Text und Zeichen. */
+/* Hand: eine Reihe je Farbe, Maße setzt der Tisch passend zur Fläche. */
+.hand { grid-area: hand; display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow: hidden; padding: 6px 5px; }
+.reihe { display: flex; justify-content: center; gap: 3px; }
+.hand .karte { flex: none; width: var(--kartenbreite); height: var(--kartenhoehe); }
+.hand .karte.neue-gruppe { margin-left: 8px; }
+.hand .karte.sonder { gap: 0; }
+.hand .karte.sonder .zeichen { font-size: 15px; }
+.hand .karte.sonder .band { font-size: 12px; padding: 0; }
+
+/* Karten: nur Flächen, Text und Zeichen, mit feiner dunkler Kante. */
 .karte {
   position: relative;
   display: flex;
@@ -197,50 +265,125 @@ tr.dran { background: var(--marke); }
   text-align: center;
   hyphens: manual;
 }
-button.karte:disabled { opacity: 1; }
-.karte.weiss { background: #fff; color: #000; }
-.karte.ruecken { background: #3a3a3a; }
+.karte.weiss { background: var(--blatt); color: var(--tinte); }
+.karte.ruecken { background: var(--tinte); box-shadow: inset 0 0 0 3px var(--pergament); }
 /* Durch den Werwolf: die genommene Trumpfkarte durchgestrichen, die neue Handkarte gerahmt und beschriftet. */
 .karte.genommen::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(to top left, transparent calc(50% - 3px), #000 calc(50% - 3px), #000 calc(50% - 1px),
-    #fff calc(50% - 1px), #fff calc(50% + 1px), #000 calc(50% + 1px), #000 calc(50% + 3px), transparent calc(50% + 3px));
+  background: linear-gradient(to top left, transparent calc(50% - 3px), var(--tinte) calc(50% - 3px), var(--tinte) calc(50% - 1px),
+    var(--blatt) calc(50% - 1px), var(--blatt) calc(50% + 1px), var(--tinte) calc(50% + 1px), var(--tinte) calc(50% + 3px),
+    transparent calc(50% + 3px));
 }
-.karte.neu { outline: 3px dashed var(--papier); outline-offset: 1px; }
-.neu-wort { position: absolute; top: 2px; right: 2px; padding: 0 2px; border: 1px solid #000; border-radius: 3px; background: #fff; color: #000; font-weight: 700; }
-.karte.gewaehlt { outline: 4px solid var(--marke); outline-offset: 1px; transform: translateY(-4px); }
-/* Nicht spielbar: abgedunkelt und abgesenkt, damit es nicht nur an der Farbe hängt. */
-.karte.gedimmt { filter: brightness(0.75) saturate(0.6); transform: translateY(5px); cursor: default; }
+.karte.neu { outline: 3px dashed var(--tinte); outline-offset: 0; }
+.neu-wort { position: absolute; top: 2px; right: 2px; padding: 0 2px; border: 1px solid var(--tinte); border-radius: 3px; background: var(--blatt); color: var(--tinte); font-weight: 700; }
+.karte.gewaehlt { outline: 4px solid var(--tinte); outline-offset: 1px; transform: translateY(-3px); }
+/* Nicht spielbar: blasse Fläche mit dunkler Schrift, gestrichelt und abgesenkt, damit es nicht nur an der Farbe hängt. */
+.karte.gedimmt { border: 1px dashed var(--tinte); color: var(--tinte); transform: translateY(2px); }
+.karte.gedimmt.farbe-rot { background: #dcbba8; }
+.karte.gedimmt.farbe-gelb { background: #e6d3a8; }
+.karte.gedimmt.farbe-blau { background: #bfc6bd; }
+.karte.gedimmt.farbe-gruen { background: #c6c7a9; }
+.karte.gedimmt.weiss { background: var(--schatten); }
 .ecke { position: absolute; top: 3px; left: 5px; display: flex; flex-direction: column; align-items: center; line-height: 1; }
-.ecke b { font-size: 22px; }
-.ecke span { font-size: 19px; }
+.ecke b { font-size: 20px; }
+.ecke span { font-size: 17px; }
 .karte .fuss { position: absolute; bottom: 3px; left: 0; right: 0; }
-.karte.gross b { font-size: 34px; line-height: 1; }
+/* Niedrige Karten (viele Reihen): Zahl und Zeichen nebeneinander über dem Farbnamen. */
+.karte.flach .ecke { left: 0; right: 0; top: 4px; flex-direction: row; justify-content: center; align-items: baseline; gap: 3px; }
+.karte.flach .ecke b { font-size: 18px; }
+.karte.flach .ecke span { font-size: 15px; }
+.karte.winzig.sonder .zeichen { display: none; }
+.karte.winzig.sonder:has(.band) .titel { display: none; }
+/* Auf niedrigen Karten rückt die Zahl unter das Wort „neu“. */
+.karte.flach.neu .ecke { top: 17px; }
+/* Auf schmalen oder niedrigen Karten stehen Zauberer und Narr nur mit ihrem Buchstaben. */
+.karte.gross { container-type: inline-size; }
+.karte.flach.gross .fuss { display: none; }
+@container (max-width: 50px) { .karte.gross .fuss { display: none; } }
+.karte.gross b { font-size: 30px; line-height: 1; }
 .karte.sonder { gap: 1px; }
-.zeichen { font-size: 20px; line-height: 1; }
-.beschreibung strong { font-size: 18px; }
-.band { align-self: stretch; padding: 2px 0; border-radius: 3px; font-weight: 700; }
-.band:not([class*='farbe-']) { border: 1px solid #000; }
+.zeichen { font-size: 18px; line-height: 1; }
+.band { align-self: stretch; border-radius: 3px; font-weight: 700; }
+.band:not([class*='farbe-']) { border: 1px solid var(--tinte); }
 
-.farbe-rot { background: #d8110c; color: #fff; }
-.farbe-gelb { background: #d8c20c; color: #000; }
-.farbe-blau { background: #0c4ad8; color: #fff; }
-.farbe-gruen { background: #21d80c; color: #000; }
-.trumpf { display: inline-block; font-weight: 700; }
-.trumpf[class*='farbe-'] { padding: 1px 8px; border: 1px solid var(--tinte); border-radius: 5px; }
+.farbe-rot { background: var(--karte-rot); color: var(--kartenschrift); }
+.farbe-gelb { background: var(--karte-gelb); color: var(--tinte); }
+.farbe-blau { background: var(--karte-blau); color: var(--kartenschrift); }
+.farbe-gruen { background: var(--karte-gruen); color: var(--kartenschrift); }
+.trumpf { display: inline-block; font-weight: 700; white-space: nowrap; }
+.trumpf[class*='farbe-'] { padding: 0 6px; border: 1px solid var(--tinte); border-radius: 5px; }
+
+/* Rundentafel */
+.rundenblatt { padding: 0 8px; }
+.rundenblatt .status { height: 52px; }
+.rundenblatt .tafel { margin: 8px auto; padding: 10px 12px; }
+
+/* Endstand als Zertifikat */
+.zertifikat {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 480px;
+  margin: 8px auto;
+  padding: 16px 14px;
+  width: calc(100% - 16px);
+  border: 3px double var(--tinte);
+  border-radius: 4px;
+  background: var(--blatt);
+  text-align: center;
+}
+.zertifikat.sieg { border: 8px solid var(--gold); box-shadow: 0 0 0 1px var(--tinte), inset 0 0 0 1px var(--tinte); }
+.z-name { margin: 0 0 6px; font-size: 32px; }
+.zertifikat h1 { margin: 0; font-size: 20px; }
+.zertifikat table { margin: 0; text-align: left; }
+.zertifikat th, .zertifikat td { text-align: right; }
+.zertifikat tr > :nth-child(1) { width: 3.5em; text-align: left; }
+.zertifikat tr > :nth-child(2) { text-align: left; }
+.zertifikat tr > :nth-child(4) { width: 3em; }
+.zertifikat tr.sieger { background: var(--gold); font-weight: 700; }
+.zertifikat tr.sieger th { font-weight: 700; }
+.zertifikat thead th { color: var(--leise); }
+.z-fuss { font-size: 14px; }
+.z-fuss p { margin: 0; }
+.z-fuss dl { display: grid; grid-template-columns: auto auto; justify-content: center; gap: 0 12px; margin: 0 0 8px; text-align: left; }
+.z-fuss dt { color: var(--leise); font-weight: 400; }
+.z-fuss dd { margin: 0; }
+.z-knoepfe { display: flex; gap: 8px; width: calc(100% - 16px); max-width: 480px; margin: 8px auto; }
+.z-knoepfe button { flex: 1; }
+
+dialog.fenster {
+  width: min(440px, 100% - 16px);
+  max-height: calc(100% - 16px);
+  padding: 14px;
+  border: 2px solid var(--tinte);
+  border-radius: 12px;
+  background: var(--blatt);
+  color: var(--tinte);
+}
+dialog.fenster[open] { display: flex; flex-direction: column; gap: 10px; }
+dialog.fenster p, dialog.fenster h2 { margin: 0; }
+dialog.fenster .knopfzeile button { flex: 1; }
+.regelkarte { display: flex; align-items: center; gap: 12px; }
+.regelkarte .karte { flex: none; width: 64px; height: 96px; }
+.stichreihe { display: flex; justify-content: center; gap: 4px; }
+.stichreihe figure { flex: 0 1 62px; min-width: 0; margin: 0; padding: 3px; border-radius: 8px; text-align: center; }
+.stichreihe figure.gewinnt { background: var(--gold); box-shadow: inset 0 0 0 2px var(--tinte); }
+.stichreihe .karte { width: 100%; height: 84px; }
+.stichreihe figcaption { display: flex; flex-direction: column; font-size: 12px; line-height: 1.3; }
+.stichreihe figcaption span { min-height: 16px; }
 
 dialog.seite {
   width: min(640px, 100% - 16px);
   max-height: calc(100% - 16px);
   padding: 0;
-  border: 0;
+  border: 2px solid var(--tinte);
   border-radius: 12px;
-  background: var(--papier);
+  background: var(--pergament);
   color: var(--tinte);
 }
-dialog.seite::backdrop { background: rgb(0 0 0 / 0.6); }
+dialog::backdrop { background: rgb(53 43 37 / 0.7); }
 .seitenkopf {
   position: sticky;
   top: 0;
@@ -248,8 +391,8 @@ dialog.seite::backdrop { background: rgb(0 0 0 / 0.6); }
   justify-content: space-between;
   align-items: center;
   padding: 8px 16px;
-  border-bottom: 1px solid #d9cfbd;
-  background: var(--papier);
+  border-bottom: 1px solid var(--tinte);
+  background: var(--pergament);
 }
 .seitenkopf h2 { margin: 0; }
 .text { padding: 12px 16px 20px; }
@@ -257,13 +400,74 @@ dialog.seite::backdrop { background: rgb(0 0 0 / 0.6); }
 .text li { margin-bottom: 4px; }
 .text a { display: inline-block; min-width: 44px; padding: 11px 0; }
 
+/* Niedrige Fenster hochkant (Browserleisten): der Block rückt zusammen. */
+@media (orientation: portrait) and (max-height: 740px) {
+  .tisch { --handhoehe: max(150px, calc(100dvh - 470px)); }
+  .block .z-ansage td, .block .z-stiche td { height: 22px; font-size: 18px; }
+  .ablage, .ablage .karte { height: 56px; }
+  .ablage .karte { gap: 0; }
+  .ablage .karte.sonder:has(.band) .titel { display: none; }
+  .ablage .karte .ecke { top: 3px; }
+  .ablage .karte .ecke b { font-size: 16px; }
+  .ablage .karte .ecke span { font-size: 14px; }
+  .ablage .karte.gross b { font-size: 24px; }
+  .ablage .karte.sonder .zeichen { font-size: 14px; }
+}
+
+/* Quer: Status oben, Block und Stich links, Meldung, Aktion und Hand rechts. */
 @media (orientation: landscape) and (min-width: 640px) {
-  .tisch { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
-  .oben { grid-column: 1; grid-row: 1; }
-  .mitte { grid-column: 2; grid-row: 1; }
-  .hand { grid-column: 1 / -1; grid-row: 2; }
+  .tisch {
+    grid-template-columns: minmax(0, 43fr) minmax(0, 57fr);
+    grid-template-rows: 46px 32px 50px minmax(0, 1fr);
+    grid-template-areas: 'status status' 'mitte meldung' 'mitte handeln' 'mitte hand';
+    column-gap: 10px;
+    row-gap: 2px;
+    padding-bottom: 2px;
+  }
+  .meldung { font-size: 13px; line-height: 1.2; }
+  .status .stand { flex-direction: row; gap: 16px; font-size: 15px; }
+  .hand { padding: 5px 5px; }
+  .tisch.entscheidet .entscheidung { grid-row: mitte-start / mitte-end; justify-content: center; font-size: 14px; }
+  .mitte { padding-top: 2px; }
+  /* Aktion in einer Zeile */
+  .handeln { flex-direction: row; align-items: center; }
+  .handeln > .zeile { flex: 1; min-width: 0; font-size: 13px; line-height: 1.2; }
+  .handeln > .knopfzeile { flex: 0 0 auto; }
+  .handeln button.haupt { width: auto; }
+  .handeln > .knopfzeile .haupt, .handeln > .knopfzeile .weiter { flex: none; min-width: 130px; }
+  .handeln > .ansage { flex: 0 0 auto; }
+  .handeln > .ansage .haupt { width: 132px; flex: none; }
+  .knopfzeile button, .ansage .schritt, .ansage .haupt { height: 46px; }
+  .ansagezahl { height: 46px; width: 50px; font-size: 30px; }
+
+  .rundenblatt .status { height: 46px; }
+  .rundenblatt .tafel { max-width: 560px; margin: 4px auto; padding: 6px 12px; }
+  .rundenblatt h2 { margin-bottom: 2px; font-size: 16px; }
+  .rundenblatt table { margin-bottom: 4px; font-size: 14px; line-height: 1.2; }
+  .rundenblatt th, .rundenblatt td { padding: 2px 4px; }
+
+  .zertifikat { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'kopf tabelle' 'fuss tabelle'; align-content: center; gap: 8px 16px; max-width: 784px; min-height: calc(100dvh - 12px); margin: 6px auto; padding: 10px 14px; }
+  .z-kopf { grid-area: kopf; align-self: end; }
+  .zertifikat table { grid-area: tabelle; align-self: center; }
+  .z-fuss { grid-area: fuss; align-self: start; }
+  .z-knoepfe { max-width: 784px; }
+
+  body:not(.im-spiel) main { padding-top: 4px; padding-bottom: 4px; }
+  .start { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); grid-template-rows: repeat(5, auto) 1fr; column-gap: 20px; align-content: start; max-width: 840px; margin: 0 auto; padding: 8px 14px; }
+  .start > * { grid-column: 1; }
+  .start > h1 { margin-bottom: 4px; }
+  .start > .einleitung, .start > .meldezeile { font-size: 14px; margin-bottom: 6px; }
+  .start > .formular { grid-column: 2; grid-row: 1 / span 6; }
+  .start fieldset { margin-bottom: 6px; }
+  .start fieldset .hinweis { margin-top: 2px; font-size: 13px; line-height: 1.25; }
+  .start .verweis { margin: 0; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .karte { transition: transform 0.12s ease-out; }
+  button.karte { transition: transform 0.12s ease-out; }
+  /* Beim Legen gleitet die Karte vom Namen her in ihre Ablage, beim Stichgewinn hebt sich das Feld kurz. */
+  .ablage .karte { animation: legen 0.22s ease-out; }
+  .block .z-slot td.gewinnt .ablage { animation: gewinnen 0.35s ease-out; }
+  @keyframes legen { from { opacity: 0; transform: translateY(-18px); } }
+  @keyframes gewinnen { 50% { transform: scale(1.1); } }
 }

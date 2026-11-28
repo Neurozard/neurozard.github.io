@@ -1,12 +1,13 @@
 import { ersetze, h } from './dom';
-import { SPIELERZAHLEN, STUFEN, TEMPI, speichere, type Einstellungen } from './einstellungen';
+import { CHARAKTER, SPIELERZAHLEN, STUFEN, TEMPI, gegnerName, speichere, type Einstellungen } from './einstellungen';
+import { rueckfrage } from './fenster';
 import type { Engine } from './engine';
 import * as spielstand from './spielstand';
 
 const STUFEN_TEXT: Record<Einstellungen['stufe'], string> = {
-  leicht: 'Die Bots spielen nach festen Faustregeln.',
-  mittel: 'Die Bots entscheiden mit einem neuronalen Netz.',
-  schwer: 'Netz und Vorausberechnung; je langsamer das Tempo, desto länger denken die Bots (0,5 bis 1,5 Sekunden).',
+  leicht: 'Lehrling spielt nach festen Faustregeln.',
+  mittel: 'Taktiker entscheidet mit einem neuronalen Netz.',
+  schwer: 'Neurozard rechnet mit Netz voraus; je langsamer das Tempo, desto länger (0,5 bis 1,5 Sekunden).',
 };
 
 const MB = (bytes: number) => (bytes / 1e6).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -39,14 +40,17 @@ export function zeigeStart(
           speichere(einstellungen);
           male();
         });
-        return h('label', {}, eingabe, h('span', {}, String(w)));
+        return h('label', {}, eingabe, schluessel === 'stufe'
+          ? h('span', {}, h('b', {}, CHARAKTER[w as Einstellungen['stufe']]), h('small', {}, String(w)))
+          : h('span', {}, String(w)));
       })),
       schluessel === 'stufe' ? h('p', { class: 'hinweis' }, STUFEN_TEXT[einstellungen.stufe]) : null);
   }
 
-  const formular = h('div', {});
+  const formular = h('div', { class: 'formular' });
   const modelle = h('div', { class: 'modelle', 'data-testid': 'modelle' });
-  const fuss = h('div', {});
+  const fuss = h('div', { class: 'los' });
+  const schwierig = `${gegnerName('mittel')} und ${gegnerName('schwer')}`;
 
   function maleModelle(): void {
     const m = engine.modelle;
@@ -59,13 +63,13 @@ export function zeigeStart(
       balken.max = m.gesamt;
       balken.value = m.geladen;
       balken.previousElementSibling!.textContent =
-        `Modelle für „mittel“ und „schwer“ werden geladen: ${MB(m.geladen)} von ${MB(m.gesamt)} MB`;
+        `Modelle für ${schwierig} werden geladen: ${MB(m.geladen)} von ${MB(m.gesamt)} MB`;
     } else if (m.stand === 'bereit') {
       ersetze(modelle, h('p', { class: 'hinweis' }, 'Alle Stufen sind bereit.'));
     } else {
       ersetze(modelle,
         h('p', { class: 'fehler', role: 'alert' },
-          `Die Modelle für „mittel“ und „schwer“ konnten nicht geladen werden. „leicht“ ist spielbar. Grund: ${m.text}`),
+          `Die Modelle für ${schwierig} konnten nicht geladen werden. ${gegnerName('leicht')} ist spielbar. Grund: ${m.text}`),
         h('button', { type: 'button', onclick: () => void engine.ladeModelle() }, 'Erneut versuchen'));
     }
   }
@@ -85,12 +89,16 @@ export function zeigeStart(
         }, 'Partie fortsetzen'),
         h('button', {
           type: 'button', 'data-testid': 'neue-partie', 'data-fokus': 'neue-partie',
-          onclick: () => {
-            if (!confirm('Die angefangene Partie verwerfen?')) return;
+          onclick: () => void rueckfrage({
+            titel: 'Neue Partie beginnen?',
+            text: `Die angefangene Partie (Runde ${g.runde} von ${g.runden}) wird verworfen.`,
+            ja: 'Partie verwerfen', nein: 'Behalten',
+          }).then((ja) => {
+            if (!ja) return;
             spielstand.loesche();
             gespeichert = null;
             male();
-          },
+          }),
         }, 'Neue Partie'),
         wartet && engine.modelle.stand === 'laedt'
           ? h('p', { class: 'hinweis' }, 'Die Partie geht weiter, sobald die Modelle geladen sind.')
@@ -103,7 +111,7 @@ export function zeigeStart(
         disabled: !engineStand?.ok || wartet, onclick: starte,
       }, 'Spiel starten'),
       wartet && engine.modelle.stand === 'laedt'
-        ? h('p', { class: 'hinweis' }, 'Diese Stufe startet, sobald die Modelle geladen sind. „leicht“ geht sofort.')
+        ? h('p', { class: 'hinweis' }, `Diese Stufe startet, sobald die Modelle geladen sind. ${gegnerName('leicht')} geht sofort.`)
         : null);
   }
 
@@ -112,7 +120,7 @@ export function zeigeStart(
       const g = gespeichert;
       ersetze(formular, h('div', { class: 'gespeichert', 'data-testid': 'gespeichert' },
         h('h2', {}, 'Angefangene Partie'),
-        h('p', {}, `Runde ${g.runde} von ${g.runden}, ${g.spieler} Spieler, Stufe „${g.stufe}“.`)),
+        h('p', {}, `Runde ${g.runde} von ${g.runden}, ${g.spieler} Spieler. Gegner: ${gegnerName(g.stufe)}.`)),
       gruppe('tempo', 'Tempo der Bots', TEMPI));
     } else {
       ersetze(formular,
@@ -125,8 +133,8 @@ export function zeigeStart(
 
   ersetze(ziel, h('section', { class: 'tafel start' },
     h('h1', {}, 'Neurozard'),
-    h('p', {}, 'Ein Stichspiel mit Ansagen und Sonderkarten gegen Computergegner, direkt im Browser und ohne Anmeldung.'),
-    fortsetzen.hinweis ? h('p', { class: 'hinweis', role: 'status', 'data-testid': 'spielstand-hinweis' }, fortsetzen.hinweis) : null,
+    h('p', { class: 'einleitung' }, 'Ein Stichspiel mit Ansagen und Sonderkarten gegen Computergegner, direkt im Browser und ohne Anmeldung.'),
+    fortsetzen.hinweis ? h('p', { class: 'hinweis meldezeile', role: 'status', 'data-testid': 'spielstand-hinweis' }, fortsetzen.hinweis) : null,
     formular, modelle, fuss,
     h('p', { class: 'verweis' }, h('a', { href: '/auswertung/' }, 'Auswertung: Wie die KI gelernt hat'))));
   male();
