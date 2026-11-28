@@ -90,6 +90,7 @@ test('„Neue Partie“ verwirft den Stand, „Beenden“ ebenso', async ({ page
   await klickeDurch(page, { runden: 1 });
   await page.goto('/?seed=1&pause=0');
   await expect(page.getByTestId('gespeichert')).toContainText('Runde 2 von 15, 4 Spieler');
+  page.once('dialog', (d) => d.accept());
   await page.getByTestId('neue-partie').click();
   expect(await gespeichert(page)).toBeNull();
   await page.getByTestId('starten').click();

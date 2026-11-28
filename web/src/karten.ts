@@ -44,6 +44,22 @@ function zusatz(k: Karte): string {
   return '';
 }
 
+// „hat … genommen“: Sonderkarten brauchen einen Artikel.
+const GENOMMEN: Record<string, string> = {
+  Zauberer: 'einen Zauberer',
+  Narr: 'einen Narren',
+  Drache: 'den Drachen',
+  Fee: 'die Fee',
+  Bombe: 'die Bombe',
+  Jongleur: 'den Jongleur',
+  Wolke: 'die Wolke',
+  Gestaltwandler: 'den Gestaltwandler',
+};
+
+export function kartenObjekt(k: Karte): string {
+  return GENOMMEN[k.name] ?? k.name;
+}
+
 export function kartenText(k: Karte): string {
   return zusatz(k) ? `${k.name}, ${zusatz(k)}` : k.name;
 }

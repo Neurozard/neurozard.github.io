@@ -2,7 +2,7 @@
 // Welche Züge möglich sind, kommt ausschließlich aus api_legal.
 import { ersetze, h } from './dom';
 import type { Engine } from './engine';
-import { karte, kartenKnopf, kartenText, kurzregel, ruecken, trenne, trumpfFlaeche, trumpfText, trumpfZeichen } from './karten';
+import { FARBEN, karte, kartenKnopf, kartenObjekt, kartenText, kurzregel, ruecken, trenne, trumpfFlaeche, trumpfText, trumpfZeichen } from './karten';
 import type { Aktion, Antwort, Ereignis, Export, Karte, Legal, Rundenende, Stand, Zug, Zustand } from './protokoll';
 import * as spielstand from './spielstand';
 
@@ -28,6 +28,8 @@ export interface Optionen {
   // Fortsetzen: gespeicherter Stand statt neuer Partie; passt er nicht zur Engine, wird er verworfen und `standKaputt` gerufen.
   stand?: Stand;
   standKaputt?: () => void;
+  // Letzte Runde, deren Tafel laut Spielstand bestätigt ist.
+  bestaetigt?: number;
 }
 
 // Fehler beim Import, die am Spielstand liegen (nicht an fehlenden Modellen oder der Engine).
@@ -44,7 +46,10 @@ export class Tisch {
   private ansageWahl: number | null = null;
   private dialog: Auswahl | null = null;
   private dialogWahl: number | null = null;
-  private gewinner: number | null = null;
+  // Gesetzt, solange ein entschiedener Stich liegen bleibt; dann ist niemand am Zug.
+  private stichEnde: { gewinner: number; bombe: boolean } | null = null;
+  private bestaetigt = 0;
+  private gesichert: spielstand.Gespeichert | null = null;
   private tafel: { art: 'runde'; e: Rundenende; letzte: boolean } | { art: 'ende' } | null = null;
   private antworte: ((aktion: number) => void) | null = null;
   private weiter: (() => void) | null = null;
@@ -66,6 +71,7 @@ export class Tisch {
   async spiele(): Promise<void> {
     ersetze(this.ziel, h('p', { class: 'tafel' }, 'Karten werden gemischt …'));
     try {
+      let offen: Rundenende | null = null;
       if (this.opt.stand) {
         const r = await this.engine.sende({ typ: 'import', stand: this.opt.stand });
         if (this.beendet) return;
@@ -75,14 +81,17 @@ export class Tisch {
           return;
         }
         if (!r.ok) throw new Error(r.fehler?.text);
+        offen = await this.offeneTafel();
       } else {
         await this.rufe({ typ: 'newGame', config: { spieler: this.opt.spieler, stufen: this.opt.stufe, seed: this.opt.seed } });
       }
       await this.sichere();
       await this.hole();
-      this.meldung = `${this.opt.stand ? 'Partie fortgesetzt. ' : ''}${this.rundenText(this.z.runde)}`;
+      // Nach dem Spielende kennt `state` weder Trumpf noch Hand.
+      if (!this.z.spielende) this.meldung = `${this.opt.stand ? 'Partie fortgesetzt. ' : ''}${this.rundenText(this.z.runde)}`;
+      if (offen) await this.rundentafel(offen);
       this.frei = Date.now() + this.opt.dauer;
-      this.baue();
+      if (!this.z.spielende) this.baue();
       await this.ablauf();
     } catch (e) {
       if (e instanceof Abbruch || this.beendet) return;
@@ -104,12 +113,27 @@ export class Tisch {
     return r;
   }
 
-  // Nach jeder Aktion: Stand für das Neuladen merken, nach dem Spielende löschen.
+  // Nach dem Import: die Tafel der letzten Runde, falls sie noch nicht bestätigt war. Spielstände ohne Merker gelten als bestätigt.
+  private async offeneTafel(): Promise<Rundenende | null> {
+    const { ereignisse } = await this.rufe<Zug>({ typ: 'events', n: 0 });
+    const letzte = ereignisse.filter((e): e is Rundenende => e.typ === 'rundenende').at(-1);
+    this.bestaetigt = this.opt.bestaetigt ?? letzte?.runde ?? 0;
+    return letzte && letzte.runde > this.bestaetigt ? letzte : null;
+  }
+
+  // Nach jeder Aktion: Stand für das Neuladen merken, nach dem Spielende und der letzten Tafel löschen.
   private async sichere(): Promise<void> {
     const r = await this.engine.sende<Export>({ typ: 'export' });
     if (this.beendet || !r.ok) return;
-    if (r.spielende) spielstand.loesche();
-    else spielstand.speichere({ stand: r.stand, runde: r.runde, runden: r.runden, spieler: r.spieler, stufe: this.opt.stufe });
+    this.gesichert = { stand: r.stand, runde: r.runde, runden: r.runden, spieler: r.spieler, stufe: this.opt.stufe };
+    this.merke(r.spielende);
+  }
+
+  private merke(spielende: boolean): void {
+    const g = this.gesichert;
+    if (!g) return;
+    if (spielende && this.bestaetigt >= g.runden) spielstand.loesche();
+    else spielstand.speichere({ ...g, bestaetigt: this.bestaetigt });
   }
 
   private async hole(): Promise<void> {
@@ -181,9 +205,9 @@ export class Tisch {
   }
 
   private raeumeStich(): void {
-    if (this.gewinner === null) return;
-    this.gewinner = null;
-    this.z.stich = { eroeffner: this.z.stich.eroeffner, karten: [] };
+    if (!this.stichEnde) return;
+    this.stichEnde = null;
+    this.z.stich = { ...this.z.stich, farbe: null, karten: [] };
   }
 
   private name(sitz: number): string {
@@ -216,12 +240,11 @@ export class Tisch {
     }
     if (danach) {
       // Der Stich bleibt sichtbar, bis seine Anzeigezeit um ist.
-      const offen = this.gewinner !== null ? this.z.stich : null;
+      const offen = this.stichEnde ? this.z.stich : null;
       this.z = offen ? { ...danach, stich: offen } : danach;
-      if (!offen) this.gewinner = null;
       if (offen) {
         await this.halte();
-        this.gewinner = null;
+        this.stichEnde = null;
         this.z = danach;
       }
     } else {
@@ -236,7 +259,7 @@ export class Tisch {
     switch (e.typ) {
       case 'rundenstart':
         await this.hole();
-        this.gewinner = null;
+        this.stichEnde = null;
         this.meldung = this.rundenText(e.runde);
         return d;
       case 'trumpf':
@@ -245,8 +268,7 @@ export class Tisch {
         return d;
       case 'werwolf':
         this.z.trumpf = e.trumpf;
-        this.meldung = `${this.tut(e.spieler, 'hast', 'hat')} den Werwolf. Neuer Trumpf: ${trumpfText(e.trumpf)}.`;
-        this.notiz = this.meldung;
+        this.meldung = `${this.tut(e.spieler, 'bestimmst', 'bestimmt')} den Trumpf: ${trumpfText(e.trumpf)}.`;
         return d * 1.5;
       case 'ansage':
         this.z.ansagen[e.spieler] = e.wert;
@@ -259,12 +281,15 @@ export class Tisch {
         this.meldung = `${this.tut(e.spieler, 'legst', 'legt')}: ${kartenText(e.karte)}.`;
         return eigener && e.spieler === ich ? d / 3 : d;
       case 'stich':
-        this.z.stich = { eroeffner: this.z.stich.eroeffner, karten: e.karten };
-        this.gewinner = e.gewinner;
-        if (danach) this.z.stiche = danach.stiche;
+        this.z.stich = { ...this.z.stich, karten: e.karten };
+        this.z.letzterStich = e;
+        this.stichEnde = e;
+        // Aus dem Ereignis gezählt: Nach dem letzten Stich der Runde gibt es keinen Zustand mehr, der ihn enthält.
+        if (!e.bombe) this.z.stiche[e.gewinner]++;
+        // `danach` fehlt, wenn mit diesem Stich die Runde endet; dann eröffnet niemand den nächsten.
         this.meldung = e.bombe
-          ? `Bombe: Der Stich zählt für niemanden. ${this.tut(e.gewinner, 'eröffnest', 'eröffnet')} den nächsten.`
-          : `Stich an ${e.gewinner === ich ? 'dich' : this.name(e.gewinner)}.`;
+          ? `Bombe: Der Stich zählt für niemanden.${danach ? ` ${this.tut(e.gewinner, 'eröffnest', 'eröffnet')} den nächsten.` : ''}`
+          : `${this.tut(e.gewinner, 'gewinnst', 'gewinnt')} den Stich.`;
         return d * 2;
       case 'weitergabe':
         this.meldung = `${this.tut(e.spieler, 'hast', 'hat')} eine Karte zum Weitergeben gewählt.`;
@@ -292,13 +317,16 @@ export class Tisch {
         this.abbrecher.delete(abbruch);
         this.weiter = null;
         this.tafel = null;
+        this.bestaetigt = e.runde;
+        this.merke(e.runde === this.z.runden);
         fertig();
       };
       this.male();
     });
-    this.gewinner = null;
+    this.stichEnde = null;
     this.frei = 0;
-    this.baue();
+    // Nach dem Neuladen auf der letzten Tafel gibt es keinen Tisch mehr, nur noch den Endstand.
+    if (!this.z.spielende) this.baue();
   }
 
   // --- Darstellung ---------------------------------------------------------------------------------------------
@@ -330,14 +358,16 @@ export class Tisch {
   private maleTafel(): void {
     const t = this.tafel!;
     const sitze = [...Array(this.z.spieler).keys()];
+    // Absteigend nach Punkten; die Sortierung ist stabil, bei Gleichstand bleibt die Sitzfolge.
+    const nachPunkten = (werte: number[]) => [...sitze].sort((a, b) => werte[b] - werte[a]);
     if (t.art === 'runde') {
       const { e } = t;
       ersetze(this.ziel, h('section', { class: 'tafel', 'data-testid': 'rundenende' },
         h('h2', {}, `Runde ${e.runde} von ${this.z.runden} beendet`),
         h('table', {},
           h('thead', {}, h('tr', {}, ...['Spieler', 'Ansage', 'Stiche', 'Runde', 'Gesamt'].map((s) => h('th', { scope: 'col' }, s)))),
-          h('tbody', {}, ...sitze.map((p) => h('tr', { class: p === this.z.mensch ? 'ich' : '' },
-            h('th', { scope: 'row' }, this.name(p)),
+          h('tbody', {}, ...nachPunkten(e.gesamt).map((p) => h('tr', { class: p === this.z.mensch ? 'ich' : '' },
+            h('th', { scope: 'row' }, `${platz(e.gesamt, p)}. ${this.name(p)}`),
             h('td', {}, String(e.ansagen[p])),
             h('td', {}, String(e.stiche[p])),
             h('td', {}, punkte(e.punkte[p], true)),
@@ -347,7 +377,7 @@ export class Tisch {
       return;
     }
     const sieger = this.z.sieger ?? [];
-    const reihe = sitze.sort((a, b) => this.z.punkte[b] - this.z.punkte[a]);
+    const reihe = nachPunkten(this.z.punkte);
     const titel = !sieger.includes(this.z.mensch)
       ? `${sieger.map((p) => this.name(p)).join(' und ')} ${sieger.length > 1 ? 'gewinnen' : 'gewinnt'}`
       : sieger.length > 1 ? 'Gleichstand an der Spitze, du bist dabei' : 'Du hast gewonnen';
@@ -364,25 +394,44 @@ export class Tisch {
 
   private maleLage(): void {
     const z = this.z;
+    const genommen = z.werwolf !== null;
+    const alte = z.trumpfkarte ? karte(z.trumpfkarte) : null;
+    if (genommen) alte?.classList.add('genommen');
     ersetze(this.teile.lage,
       h('div', {},
         h('strong', { 'data-testid': 'runde' }, `Runde ${z.runde} von ${z.runden}`),
         h('div', {}, 'Trumpf: ', trumpfZeichen(z.trumpf)),
-        z.trumpfkarte ? h('div', { class: 'klein' }, `Aufgedeckt: ${z.trumpfkarte.name}`) : null),
-      h('div', { class: 'stapel' }, ruecken(), z.trumpfkarte ? karte(z.trumpfkarte) : null));
+        z.trumpfkarte
+          ? h('div', { class: 'klein' }, 'Aufgedeckt: ', genommen ? h('s', {}, z.trumpfkarte.name) : z.trumpfkarte.name)
+          : null),
+      h('div', { class: 'stapel' }, ruecken(), alte),
+      // Bis zum ersten Stich; solange der Mensch noch den Trumpf bestimmt, erklärt es der Dialog.
+      genommen && !z.letzterStich && !(z.werwolf === z.mensch && z.trumpf === null) ? this.werwolfText() : null);
+  }
+
+  private werwolfText(): HTMLElement | null {
+    const { werwolf, trumpfkarte, trumpf, mensch } = this.z;
+    if (werwolf === null || !trumpfkarte) return null;
+    const neu = kartenObjekt(trumpfkarte);
+    const text = werwolf === mensch && trumpf === null
+      ? `Du hattest den Werwolf und hast dafür ${neu} bekommen, auf deiner Hand mit „neu“ markiert. Bestimme jetzt den Trumpf.`
+      : `${this.tut(werwolf, 'hast', 'hat')} mit dem Werwolf ${neu} genommen. ${
+        trumpf === null ? 'Der Trumpf wird gewählt.' : `Trumpf jetzt: ${trumpfText(trumpf)}.`}`;
+    return h('p', { class: 'werwolf', 'data-testid': 'werwolf' }, text);
   }
 
   private maleSpieler(): void {
     const z = this.z;
+    const dran = this.stichEnde ? -1 : z.amZug;
     ersetze(this.teile.spieler, h('table', {},
       h('thead', {}, h('tr', {}, ...['Spieler', 'Ansage', 'Stiche', 'Punkte'].map((s) => h('th', { scope: 'col' }, s)))),
       h('tbody', {}, ...[...Array(z.spieler).keys()].map((p) => h('tr', {
-        class: `${p === z.mensch ? 'ich' : ''}${p === z.amZug ? ' dran' : ''}`,
-        'aria-current': p === z.amZug ? 'true' : undefined,
+        class: `${p === z.mensch ? 'ich' : ''}${p === dran ? ' dran' : ''}`,
+        'aria-current': p === dran ? 'true' : undefined,
       },
       h('th', { scope: 'row' },
-        h('span', { class: 'pfeil', 'aria-hidden': 'true' }, p === z.amZug ? '→' : ''),
-        this.name(p),
+        h('span', { class: 'pfeil', 'aria-hidden': 'true' }, p === dran ? '→' : ''),
+        `${platz(z.punkte, p)}. ${this.name(p)}`,
         p === z.geber ? h('span', { class: 'marke' }, 'Geber') : null),
       h('td', {}, z.ansagen[p] === null ? '–' : String(z.ansagen[p])),
       h('td', {}, String(z.stiche[p])),
@@ -392,16 +441,22 @@ export class Tisch {
   private maleStich(): void {
     const karten = this.z.stich.karten;
     ersetze(this.teile.stich, ...(karten.length
-      ? karten.map((g) => h('figure', { class: g.spieler === this.gewinner ? 'gewinnt' : '' },
-        karte(g.karte),
-        h('figcaption', {}, this.name(g.spieler))))
+      ? karten.map((g) => {
+        // Ein Bombenstich hat keinen Gewinner.
+        const gewinnt = this.stichEnde && !this.stichEnde.bombe && g.spieler === this.stichEnde.gewinner;
+        return h('figure', { class: gewinnt ? 'gewinnt' : '' },
+          karte(g.karte),
+          h('figcaption', {}, this.name(g.spieler),
+            gewinnt ? ' ' : null,
+            gewinnt ? h('span', {}, g.spieler === this.z.mensch ? 'gewinnst' : 'gewinnt') : null));
+      })
       : [h('p', { class: 'leer' }, 'Noch keine Karte im Stich')]));
   }
 
   private maleHandeln(): void {
     const teile: (HTMLElement | null)[] = [this.notiz && this.notiz !== this.meldung ? h('p', { class: 'notiz' }, this.notiz) : null];
     if (!this.antworte || !this.legal) {
-      teile.push(h('p', {}, this.z.menschAmZug ? '' : `${this.name(this.z.amZug)} ist am Zug`),
+      teile.push(h('p', {}, this.z.menschAmZug || this.stichEnde ? '' : `${this.name(this.z.amZug)} ist am Zug`),
         h('button', {
           type: 'button', 'data-testid': 'weiter', 'data-fokus': 'weiter',
           onclick: () => {
@@ -415,7 +470,10 @@ export class Tisch {
       teile.push(this.maleAnsage(this.legal));
     } else {
       const gewaehlt = this.z.hand.find((k) => k.id === this.handWahl);
-      teile.push(gewaehlt ? beschreibung(gewaehlt) : h('p', {}, 'Du bist am Zug. Wähle eine Karte.'),
+      const gesperrt = this.z.hand.some((k) => !this.aktionenZu(k.name).length);
+      const farbe = this.z.stich.farbe;
+      teile.push(gesperrt && farbe ? h('p', { class: 'grund', 'data-testid': 'grund' }, `Du musst ${FARBEN[farbe].name} bedienen.`) : null,
+      gewaehlt ? beschreibung(gewaehlt) : h('p', {}, 'Du bist am Zug. Wähle eine Karte.'),
       h('button', {
         type: 'button', class: 'haupt', 'data-testid': 'spielen', 'data-fokus': 'spielen',
         disabled: !gewaehlt, onclick: () => this.spieleKarte(),
@@ -462,6 +520,7 @@ export class Tisch {
     const beschrieben = zweistufig ? gewaehlt?.karte : d.aktionen[0].karte;
     return h('div', { class: 'dialog', role: 'group', 'aria-label': d.titel, 'data-testid': 'dialog' },
       h('h2', {}, d.titel),
+      d.aktionen[0].typ === 'werwolf' ? this.werwolfText() : null,
       h('div', { class: `optionen${zweistufig ? ' karten' : ''}` }, ...d.aktionen.map((a) => h('button', {
         type: 'button',
         class: `${a.karte ? 'mit-karte' : ''}${a.id === this.dialogWahl ? ' gewaehlt' : ''}`,
@@ -530,6 +589,12 @@ export class Tisch {
       });
       if (spielt && !moeglich) knopf.classList.add('gedimmt');
       if (!spielt) knopf.setAttribute('aria-disabled', 'true');
+      // Die Karte, die der eigene Werwolf eingetauscht hat.
+      if (this.z.werwolf === this.z.mensch && k.id === this.z.trumpfkarte?.id) {
+        knopf.classList.add('neu');
+        knopf.setAttribute('aria-label', `${kartenText(k)}, neu durch den Werwolf`);
+        knopf.append(h('span', { class: 'neu-wort' }, 'neu'));
+      }
       return knopf;
     }));
   }
@@ -544,6 +609,11 @@ function beschreibung(k: Karte): HTMLElement {
 
 function waehltKarten(d: Auswahl): boolean {
   return new Set(d.aktionen.map((a) => a.karte?.id)).size > 1;
+}
+
+// Gleiche Punkte teilen sich den Platz.
+function platz(werte: number[], sitz: number): number {
+  return 1 + werte.filter((w) => w > werte[sitz]).length;
 }
 
 function punkte(n: number, vorzeichen = false): string {

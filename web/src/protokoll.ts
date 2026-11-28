@@ -44,7 +44,8 @@ export interface Zustand extends Antwort {
   hand: Karte[];
   ansagen: (number | null)[];
   stiche: number[];
-  stich: { eroeffner: number; karten: Gelegt[] };
+  stich: { eroeffner: number; farbe: Farbe | null; karten: Gelegt[] };
+  letzterStich: { gewinner: number; bombe: boolean; karten: Gelegt[] } | null;
 }
 
 export interface Aktion {

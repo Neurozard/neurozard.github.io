@@ -127,7 +127,9 @@ tr.dran { background: var(--marke); }
 .tisch { display: flex; flex-direction: column; gap: 8px; }
 .oben, .mitte { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .lage, .spieler, .meldung, .handeln { padding: 6px 10px; border-radius: 10px; background: var(--papier); }
-.lage { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.lage { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.werwolf { margin: 0; font-size: 14px; font-weight: 700; }
+.lage .werwolf { flex-basis: 100%; }
 .klein { font-size: 13px; color: var(--leise); }
 .stapel { display: flex; gap: 6px; }
 .stapel .karte { width: 44px; height: 64px; }
@@ -140,17 +142,20 @@ tr.dran { background: var(--marke); }
 .pfeil { display: inline-block; width: 1.2em; font-weight: 700; }
 .marke { margin-left: 6px; padding: 0 4px; border: 1px solid var(--leise); border-radius: 4px; font-size: 12px; font-weight: 400; }
 
-.stich { display: flex; justify-content: center; align-items: center; gap: 4px; min-height: 124px; }
+.stich { display: flex; justify-content: center; align-items: center; gap: 4px; min-height: 140px; }
 .stich figure { flex: 0 1 64px; min-width: 0; margin: 0; text-align: center; }
 .stich .karte { width: 100%; height: 100px; }
 .stich figcaption { margin-top: 2px; color: #fff; font-size: 13px; white-space: nowrap; }
-.stich .gewinnt .karte { outline: 4px solid var(--marke); outline-offset: 1px; }
-.stich .gewinnt figcaption { border-radius: 4px; background: var(--marke); color: var(--tinte); font-weight: 700; }
+/* „Gewinnt den Stich“: Doppelrahmen, helles Feld und Wort; Gold bleibt „am Zug“ und der Markierung. */
+.stich .gewinnt .karte { outline: 5px double var(--papier); outline-offset: 0; }
+.stich .gewinnt figcaption { margin-top: 6px; border-radius: 4px; background: var(--papier); color: var(--tinte); font-weight: 700; }
+.stich figcaption span { display: block; font-size: 12px; }
 .stich .leer { margin: 0; color: #fff; }
 
 .meldung { margin: 0; min-height: 34px; }
 .handeln { display: flex; flex-direction: column; gap: 8px; min-height: 104px; }
 .handeln p { margin: 0; }
+.grund { font-weight: 700; }
 .notiz { font-size: 14px; font-weight: 700; }
 
 .dialog { display: flex; flex-direction: column; gap: 8px; }
@@ -195,9 +200,19 @@ tr.dran { background: var(--marke); }
 button.karte:disabled { opacity: 1; }
 .karte.weiss { background: #fff; color: #000; }
 .karte.ruecken { background: #3a3a3a; }
+/* Durch den Werwolf: die genommene Trumpfkarte durchgestrichen, die neue Handkarte gerahmt und beschriftet. */
+.karte.genommen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top left, transparent calc(50% - 3px), #000 calc(50% - 3px), #000 calc(50% - 1px),
+    #fff calc(50% - 1px), #fff calc(50% + 1px), #000 calc(50% + 1px), #000 calc(50% + 3px), transparent calc(50% + 3px));
+}
+.karte.neu { outline: 3px dashed var(--papier); outline-offset: 1px; }
+.neu-wort { position: absolute; top: 2px; right: 2px; padding: 0 2px; border: 1px solid #000; border-radius: 3px; background: #fff; color: #000; font-weight: 700; }
 .karte.gewaehlt { outline: 4px solid var(--marke); outline-offset: 1px; transform: translateY(-4px); }
 /* Nicht spielbar: abgedunkelt und abgesenkt, damit es nicht nur an der Farbe hängt. */
-.karte.gedimmt { filter: brightness(0.5) saturate(0.5); transform: translateY(5px); cursor: default; }
+.karte.gedimmt { filter: brightness(0.75) saturate(0.6); transform: translateY(5px); cursor: default; }
 .ecke { position: absolute; top: 3px; left: 5px; display: flex; flex-direction: column; align-items: center; line-height: 1; }
 .ecke b { font-size: 22px; }
 .ecke span { font-size: 19px; }

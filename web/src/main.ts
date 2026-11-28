@@ -66,6 +66,7 @@ function spiel(gespeichert?: spielstand.Gespeichert): void {
     dauer: pause === null ? DAUER[einstellungen.tempo] : Number(pause),
     verlassen: start,
     stand: gespeichert?.stand,
+    bestaetigt: gespeichert?.bestaetigt,
     standKaputt: () => {
       hinweis = spielstand.KAPUTT;
       start();

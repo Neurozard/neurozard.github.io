@@ -13,6 +13,8 @@ export interface Gespeichert {
   runden: number;
   spieler: number;
   stufe: Einstellungen['stufe'];
+  // Letzte Runde, deren Rundentafel bestätigt ist (0 = keine); fehlt in älteren Ständen.
+  bestaetigt?: number;
 }
 
 export type Gelesen = { art: 'keiner' } | { art: 'da'; gespeichert: Gespeichert } | { art: 'kaputt' };
@@ -24,7 +26,8 @@ function passt(g: Partial<Gespeichert> | null): g is Gespeichert {
   return typeof g === 'object' && g !== null
     && typeof g.stand === 'object' && g.stand !== null && g.stand.format === 1 && Array.isArray(g.stand.aktionen)
     && ganz(g.spieler, 3, 6) && ganz(g.runden, 1, 20) && ganz(g.runde, 1, g.runden as number)
-    && STUFEN.includes(g.stufe as Einstellungen['stufe']);
+    && STUFEN.includes(g.stufe as Einstellungen['stufe'])
+    && (g.bestaetigt === undefined || ganz(g.bestaetigt, 0, g.runden as number));
 }
 
 export function lies(): Gelesen {

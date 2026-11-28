@@ -86,6 +86,7 @@ export function zeigeStart(
         h('button', {
           type: 'button', 'data-testid': 'neue-partie', 'data-fokus': 'neue-partie',
           onclick: () => {
+            if (!confirm('Die angefangene Partie verwerfen?')) return;
             spielstand.loesche();
             gespeichert = null;
             male();
