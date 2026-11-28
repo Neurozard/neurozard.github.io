@@ -10,7 +10,7 @@ Spielen: <https://neurozard.github.io/> · Quellcode: <https://github.com/neuroz
 | `engine/` | Regelkern, Informationszustand, Bots (Heuristik, Netz, Suche mit Policy-Prior und Wertnetz), Netz-Inferenz; Regeln in `engine/RULES.md`, Abweichungen vom Ausgangsstand in `engine/ABWEICHUNGEN.md` |
 | `models/` | Policy-Netz `gen007.wznn`, Wertnetz `wert006.wznn`, `SHA256SUMS`, Beschreibung in `MODELS.md` |
 | `wasm/` | C-API `api.c`, Web Worker `worker.js`, Protokoll `PROTOKOLL.md`, Build- und Testskripte, Messseite `bench.html` |
-| `web/` | Spieloberfläche (Vite, TypeScript, ohne Framework), Schrift Fira Sans, Browsertests |
+| `web/` | Spieloberfläche (Vite, TypeScript, ohne Framework), Schriften Fira Sans und Roboto Slab, Browsertests |
 | `analyse/` | Export der Trainings-Messdaten (`export.mjs`) und die bereinigten CSV-Dateien in `daten/` (Spalten in `daten/QUELLEN.md`) |
 | `tests/` | Regel-, Szenario- und Engine-Tests (eigenes Mini-Framework `tests/test.h`) |
 
@@ -72,7 +72,7 @@ Code mit Unterstützung von Claude Code geschrieben; Regeln, Design, Training un
 
 ## Lizenz
 
-Code und Modelle stehen unter der Apache-Lizenz 2.0 (`LICENSE`, `NOTICE`). Die Schrift Fira Sans steht unter der SIL Open
+Code und Modelle stehen unter der Apache-Lizenz 2.0 (`LICENSE`, `NOTICE`). Die Schrift Roboto Slab (Teilmenge) steht unter der Apache-Lizenz 2.0. Die Schrift Fira Sans steht unter der SIL Open
 Font License 1.1 (`web/public/schrift/OFL.txt`). Lizenztexte aller ausgelieferten Fremdbestandteile: `THIRD-PARTY-NOTICES`.
 
 ## Rechte am Spiel

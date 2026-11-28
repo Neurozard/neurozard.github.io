@@ -8,6 +8,7 @@ Dritten und behalten ihre Lizenzen:
 - compiler-rt aus dem LLVM-Projekt (engine.wasm): Apache-2.0 mit LLVM-Ausnahmen
 - dlmalloc von Doug Lea (engine.wasm): gemeinfrei (CC0)
 - Schrift Fira Sans: SIL Open Font License 1.1
+- Schrift Roboto Slab (Teilmenge, Strichstärke 700): Apache-2.0
 
 Das JavaScript der Oberfläche enthält keinen Code aus Fremdpaketen.
 
@@ -746,3 +747,16 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+==============================================================================
+Roboto Slab
+==============================================================================
+
+Copyright 2018 The Roboto Slab Project Authors (https://github.com/googlefonts/robotoslab)
+
+Licensed under the Apache License, Version 2.0. Der vollständige Lizenztext liegt der Seite als LICENSE.txt bei und steht oben
+im Abschnitt zum LLVM-Projekt.
+
+Geändert für diese Seite (web/public/schrift/RobotoSlab-Bold.woff2): aus der variablen Schrift die Strichstärke 700 erzeugt,
+auf deutsche Zeichen beschränkt und als WOFF2 verpackt (web/scripts/schrift-teilmenge.py). Die Quelle
+(github.com/google/fonts, apache/robotoslab) enthält keine NOTICE-Datei.
