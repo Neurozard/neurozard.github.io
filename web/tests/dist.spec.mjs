@@ -10,23 +10,34 @@ import { zeichenDerOberflaeche, zeichenDerSchrift } from './schrift.mjs';
 const dist = fileURLToPath(new URL('../dist', import.meta.url));
 const AUSWERTUNG = 'auswertung/index.html';
 const hinweis = readFileSync(new URL('../../HINWEIS.md', import.meta.url), 'utf-8').replace(/^#.*$/m, '').trim();
+// Texte des Abschnitts „Quellen“ (Regelseite), wörtlich; in der Seite stehen sie unter data-zweck="quelle".
+const quellen = JSON.parse(readFileSync(new URL('../src/quellen.json', import.meta.url), 'utf-8'));
+const quellenTexte = [quellen.text, ...quellen.links.map((l) => l.text)];
 const dateien = (ordner = dist) => readdirSync(ordner, { recursive: true, withFileTypes: true })
   .filter((e) => e.isFile())
   .map((e) => join(e.parentPath, e.name))
   .map((pfad) => ({ name: relative(ordner, pfad), inhalt: readFileSync(pfad) }));
 const sha256 = (inhalt) => createHash('sha256').update(inhalt).digest('hex');
 
-test('„Wizard“ steht nur im Hinweistext', () => {
-  const mitHinweis = [];
+test('„Wizard“ steht nur im Hinweistext und in den Quellen', () => {
+  const mitHinweis = [], mitQuellen = [];
+  expect(quellenTexte.filter((t) => t.includes('Wizard'))).toHaveLength(2);   // Quellentext und Linktext der 30-Jahre-Edition
   for (const { name, inhalt } of dateien()) {
     let text = inhalt.toString('utf-8');
     if (text.includes(hinweis)) {
       mitHinweis.push(name);
       text = text.replace(hinweis, '');
     }
+    if (quellenTexte.some((t) => text.includes(t))) {
+      mitQuellen.push(name);
+      for (const t of quellenTexte) text = text.replace(t, '');
+    }
+    // Die Adressen der Quellen schreiben das Wort klein; groß geschrieben steht es sonst nirgends.
     expect(text.includes('Wizard'), name).toBe(false);
   }
   expect(mitHinweis.sort()).toEqual(['NOTICE.txt', expect.stringMatching(/^assets\/index-.*\.js$/), AUSWERTUNG]);
+  // Die Quellen stehen nur im Skript der Regelseite, nicht im Titel oder HTML.
+  expect(mitQuellen).toEqual([expect.stringMatching(/^assets\/index-.*\.js$/)]);
 });
 
 test('keine Bilddateien', () => {
@@ -66,7 +77,7 @@ test('Messdaten und Build nennen weder Rechner noch Pfade', () => {
   }
 });
 
-test('externe Adressen sind nur die Links auf Info und Datenschutz', () => {
+test('externe Adressen sind nur die Links auf Info, Datenschutz und die Quellen der Regeln', () => {
   const gefunden = new Set();
   for (const { name, inhalt } of dateien()) {
     // Die Lizenztexte nennen Adressen, rufen aber nichts auf.
@@ -74,8 +85,11 @@ test('externe Adressen sind nur die Links auf Info und Datenschutz', () => {
     for (const m of inhalt.toString('latin1').matchAll(/(?:https?|wss?):\/\/[^\s"'`<>()\\]+/g)) gefunden.add(m[0]);
   }
   expect([...gefunden].sort()).toEqual([
+    'https://blog.amigo-spiele.de/2021/06/30/sonderkarten-wizard-jubilaeumsedition/',
+    'https://blog.amigo-spiele.de/2026/03/19/wizard-regel-faq/',
     'https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement',
     'https://github.com/neurozard/neurozard.github.io',
+    'https://www.amigo-spiele.de/kartenspiele/wizard-30-jahre-edition_2601_1258',
   ]);
 });
 

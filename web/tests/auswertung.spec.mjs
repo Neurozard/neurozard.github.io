@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, pruefeSchrift, test } from './hilfen.mjs';
+import { expect, pruefeSchrift, pruefeWortmarke, test } from './hilfen.mjs';
 
 const HINWEIS = readFileSync(new URL('../../HINWEIS.md', import.meta.url), 'utf-8').replace(/^#.*$/m, '').trim();
 
@@ -57,6 +57,7 @@ async function pruefeSeite(page) {
   const fuss = page.locator('footer');
   expect(await fuss.getByTestId('hinweistext').textContent()).toBe(HINWEIS);
   await expect(fuss.getByTestId('hinweistext')).toBeVisible();
+  await pruefeWortmarke(page, ['hinweis']);
   await expect(fuss.getByRole('link')).toHaveText(['Zum Spiel', 'Info', 'Datenschutz']);
   for (const link of await page.getByRole('link').all()) {
     const { width, height } = await link.boundingBox();

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, klickeDurch, pruefeMasse, pruefeSchrift, starte, test } from './hilfen.mjs';
+import { expect, klickeDurch, pruefeMasse, pruefeSchrift, pruefeWortmarke, starte, test } from './hilfen.mjs';
 
 const hinweis = readFileSync(new URL('../../HINWEIS.md', import.meta.url), 'utf-8').replace(/^#.*$/m, '').trim();
 
@@ -157,9 +157,23 @@ test('Regeln, Info und Datenschutz', async ({ page }) => {
   await page.getByTestId('schliessen').click();
   await page.getByTestId('seite-regeln').click();
   await expect(page.getByTestId('seite')).toContainText('Hausregel');
-  await expect(page.getByTestId('seite')).not.toContainText('Wizard');
   await page.getByTestId('schliessen').click();
   await expect(page.getByTestId('seite')).toHaveCount(0);
+});
+
+// Der Name des Spiels steht nur im Hinweistext (Info) und im Abschnitt „Quellen“ (Regeln), sonst nirgends: weder auf dem Start
+// noch auf Datenschutz noch am Tisch oder auf der Rundentafel.
+test('„Wizard“ nur im markierten Hinweis und in den Quellen', async ({ page }) => {
+  await page.goto('/');
+  await pruefeWortmarke(page);
+  for (const [seite, erwartet] of [['info', ['hinweis']], ['regeln', ['quelle']], ['datenschutz', []]]) {
+    await page.getByTestId(`seite-${seite}`).click();
+    await expect(page.getByTestId('seite')).toBeVisible();
+    await pruefeWortmarke(page, erwartet);
+    await page.getByTestId('schliessen').click();
+  }
+  await starte(page, { adresse: '/?seed=1&pause=0' });
+  await klickeDurch(page, { runden: 1, beiSchritt: () => pruefeWortmarke(page) });
 });
 
 // Die Überschrift steht im Dialog sichtbar unter dem festen Kopf.
@@ -182,8 +196,8 @@ test('Regeln: Inhaltsverzeichnis und Sprung zu jedem Abschnitt', async ({ page }
   await expect(inhalt).toBeVisible();
   const titel = await inhalt.getByRole('link').allTextContents();
   expect(titel).toEqual(['Ziel', 'Karten', 'Runden', 'Trumpf', 'Ansage', 'Hausregel', 'Ausspielen', 'Wer den Stich gewinnt', 'Punkte',
-    'Sonderkarten', 'Drache', 'Fee', 'Bombe', 'Werwolf', 'Jongleur', 'Wolke', 'Gestaltwandler']);
-  for (const t of ['Gestaltwandler', 'Hausregel', 'Drache']) {
+    'Sonderkarten', 'Drache', 'Fee', 'Bombe', 'Werwolf', 'Jongleur', 'Wolke', 'Gestaltwandler', 'Quellen']);
+  for (const t of ['Gestaltwandler', 'Hausregel', 'Drache', 'Quellen']) {
     await page.getByTestId('seite').locator('.seitenkopf').evaluate((k) => k.parentElement.scrollTo(0, 0));
     await inhalt.getByRole('link', { name: t, exact: true }).click();
     await pruefeImBlick(page, t);
@@ -194,6 +208,22 @@ test('Regeln: Inhaltsverzeichnis und Sprung zu jedem Abschnitt', async ({ page }
     const { width, height } = await link.boundingBox();
     expect(Math.min(width, height)).toBeGreaterThanOrEqual(43.5);
   }
+});
+
+// Quellen: drei Verweise auf AMIGO, jeder im neuen Tab und ohne Verweiser; abgerufen wird beim Öffnen nichts (die Prüfung auf
+// fremde Ursprünge in hilfen.mjs gilt für jeden Test).
+test('Regeln: Abschnitt Quellen mit drei Verweisen auf AMIGO', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('seite-regeln').click();
+  const seite = page.getByTestId('seite');
+  await expect(seite.locator('#regel-quellen + p')).toHaveText('Wizard ist ein Kartenspiel von Ken Fisher, im deutschsprachigen Raum '
+    + 'erschienen bei der AMIGO Spiel + Freizeit GmbH. Die Sonderkarten folgen den Jubiläumsausgaben von AMIGO.');
+  const links = await seite.getByTestId('quellen').locator('a').evaluateAll((as) => as.map((a) => [a.textContent, a.href, a.target, a.rel]));
+  expect(links).toEqual([
+    ['Sonderkarten erklärt (AMIGO-Blog)', 'https://blog.amigo-spiele.de/2021/06/30/sonderkarten-wizard-jubilaeumsedition/', '_blank', 'noopener noreferrer'],
+    ['Wizard 30-Jahre-Edition (AMIGO)', 'https://www.amigo-spiele.de/kartenspiele/wizard-30-jahre-edition_2601_1258', '_blank', 'noopener noreferrer'],
+    ['Regel-FAQ (AMIGO-Blog)', 'https://blog.amigo-spiele.de/2026/03/19/wizard-regel-faq/', '_blank', 'noopener noreferrer'],
+  ]);
 });
 
 const SONDER = ['Drache', 'Fee', 'Bombe', 'Werwolf', 'Jongleur', 'Wolke', 'Gestaltwandler'];

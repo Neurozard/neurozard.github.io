@@ -1,5 +1,6 @@
 import hinweisDatei from '../../HINWEIS.md?raw';
 import { h } from './dom';
+import QUELLEN from './quellen.json';
 
 const QUELLCODE = 'https://github.com/neurozard/neurozard.github.io';
 const GITHUB_DATENSCHUTZ = 'https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement';
@@ -51,7 +52,8 @@ function inhaltsverzeichnis(): HTMLElement {
   return h('nav', { class: 'inhaltsverzeichnis', 'aria-label': 'Inhalt der Regeln', 'data-testid': 'regel-inhalt' },
     liste2(GRUNDREGELN),
     h('p', {}, sprung('Sonderkarten')),
-    liste2(SONDERKARTEN_TITEL));
+    liste2(SONDERKARTEN_TITEL),
+    h('p', {}, sprung('Quellen')));
 }
 const liste = (...punkte: string[]) => h('ul', {}, ...punkte.map((t) => h('li', {}, t)));
 const aussen = (url: string, text: string) => h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, text);
@@ -102,12 +104,17 @@ function regeln(): HTMLElement[] {
     ...abschnitt('Jongleur', 'Beim Ausspielen wählt man eine beliebige Farbe; in ihr zählt er 7½, also zwischen 7 und 8. Nach dem Stich gibt jeder gleichzeitig eine Handkarte seiner Wahl verdeckt nach links weiter, auch wenn die Bombe im Stich liegt. Nach dem letzten Stich einer Runde entfällt das.'),
     ...abschnitt('Wolke', 'Beim Ausspielen wählt man eine beliebige Farbe; in ihr zählt sie 9¾. Wer den Wolke-Stich gewinnt, muss seine Ansage um eins erhöhen oder senken. Unter 0 oder über die Zahl der Stiche geht es nicht, die Hausregel spielt dabei keine Rolle mehr. Liegt auch die Bombe im Stich, bleibt die Ansage unverändert.'),
     ...abschnitt('Gestaltwandler', 'Wer ihn legt, entscheidet in diesem Moment, ob er als Zauberer oder als Narr zählt.'),
+    // Der Name des Spiels steht nur in Elementen mit data-zweck (Hinweis, Quelle); die Tests prüfen das.
+    // Die Links sind nur Verweise: Beim Laden wird nichts von ihnen abgerufen.
+    h('section', { 'data-zweck': 'quelle' },
+      ...abschnitt('Quellen', QUELLEN.text),
+      h('ul', { 'data-testid': 'quellen' }, ...QUELLEN.links.map((q) => h('li', {}, aussen(q.url, q.text))))),
   ];
 }
 
 function info(): HTMLElement[] {
   return [
-    h('p', { 'data-testid': 'hinweistext' }, HINWEIS),
+    h('p', { 'data-testid': 'hinweistext', 'data-zweck': 'hinweis' }, HINWEIS),
     h('h3', {}, 'Wer dahintersteht'),
     p('Thomas Strauss, Kontakt über GitHub: DDxMI7'),
     p(h('a', { href: '/auswertung/', target: '_blank' }, 'Auswertung: Wie die KI gelernt hat')),

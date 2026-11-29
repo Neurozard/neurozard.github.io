@@ -101,3 +101,31 @@ export async function klickeDurch(page, { runden = Infinity, beiSchritt } = {}) 
     }
   }
 }
+
+// Der Name des Spiels steht nur in Elementen, die als Hinweis oder Quelle markiert sind (data-zweck="hinweis" | "quelle"):
+// nicht im Titel, nicht in Attributen (aria-label, title …), nicht im übrigen Text der Seite. `erwartet`: Zwecke, in denen er
+// auf dieser Seite vorkommen muss.
+export async function pruefeWortmarke(page, erwartet = []) {
+  const befund = await page.evaluate(() => {
+    const WORT = 'Wizard';
+    const markiert = (el) => el?.closest('[data-zweck="hinweis"], [data-zweck="quelle"]');
+    const fremd = [];
+    const gefunden = new Set();
+    const zwecke = [...document.querySelectorAll('[data-zweck]')].map((el) => el.dataset.zweck);
+    if (document.title.includes(WORT)) fremd.push(`Titel: ${document.title}`);
+    for (const el of document.querySelectorAll('*')) {
+      for (const a of el.attributes) {
+        if (a.name !== 'href' && a.value.includes(WORT)) fremd.push(`${el.tagName.toLowerCase()}[${a.name}]: ${a.value}`);
+      }
+    }
+    const texte = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);
+    for (let k = texte.nextNode(); k; k = texte.nextNode()) {
+      if (!k.textContent.includes(WORT)) continue;
+      const m = markiert(k.parentElement);
+      if (m) gefunden.add(m.dataset.zweck);
+      else fremd.push(`${k.parentElement.tagName.toLowerCase()}: ${k.textContent.trim().slice(0, 60)}`);
+    }
+    return { fremd, gefunden: [...gefunden].sort(), andereZwecke: zwecke.filter((z) => z !== 'hinweis' && z !== 'quelle') };
+  });
+  expect(befund).toEqual({ fremd: [], gefunden: [...erwartet].sort(), andereZwecke: [] });
+}
