@@ -8,7 +8,7 @@ import {
   FARBEN, gruppen, karte, kartenKnopf, kartenObjekt, kartenText, kurzregel, regelAbschnitt, regelText, ruecken, trumpfText,
   trumpfZeichen,
 } from './karten';
-import type { Aktion, Antwort, Ereignis, Export, Karte, Legal, Rundenende, Stand, Zug, Zustand } from './protokoll';
+import type { Aktion, Antwort, Ereignis, Export, Karte, Legal, Rundenende, Stand, Wolke, Zug, Zustand } from './protokoll';
 import { oeffneRegeln, regelAnker } from './seiten';
 import * as spielstand from './spielstand';
 
@@ -52,6 +52,10 @@ export class Tisch {
   private meldung = '';
   // Steht der eigenen Meldung voran, bis du wieder gehandelt hast (Weitergabe, Fortsetzen).
   private notiz = '';
+  // Die Notiz füllt die Meldung allein (nach einer Wolke): sonst passen auf schmalen Bildschirmen keine zwei Zeilen.
+  private notizAllein = false;
+  // Kurzform der letzten eigenen Weitergabe, falls im selben Stich noch die Wolke wirkt.
+  private tauschKurz = '';
   // Durch die Weitergabe erhaltene Karte, in der Hand markiert.
   private erhalten: number | null = null;
   private handWahl: number | null = null;
@@ -178,7 +182,8 @@ export class Tisch {
         this.raeumeStich();
         this.legal = await this.rufe<Legal>({ typ: 'legal' });
         const aktion = await this.frage(this.legal);
-        this.notiz = '';
+        this.notiz = this.tauschKurz = '';
+        this.notizAllein = false;
         this.erhalten = null;
         const zug = await this.rufe<Zug>({ typ: 'apply', aktion });
         await this.sichere();
@@ -201,7 +206,8 @@ export class Tisch {
     const sonst = legal.aktionen.filter((a) => a.typ !== 'karte' && a.typ !== 'ansage');
     this.dialog = sonst.length ? { titel: TITEL[sonst[0].typ] ?? 'Deine Entscheidung', aktionen: sonst, abbrechbar: false } : null;
     const zug = this.zugText(legal);
-    if (zug) this.meldung = this.notiz ? `${this.notiz} ${zug}` : zug;
+    if (this.notizAllein) this.meldung = this.notiz;
+    else if (zug) this.meldung = this.notiz ? `${this.notiz} ${zug}` : zug;
     return new Promise((fertig, fehler) => {
       const ende = () => fehler(new Abbruch());
       this.abbrecher.add(ende);
@@ -336,20 +342,30 @@ export class Tisch {
         return d / 2;
       case 'tausch':
         this.notiz = `Weitergabe: Du gibst ${kartenText(e.gegeben)} und erhältst ${kartenText(e.erhalten)}.`;
+        this.tauschKurz = `Du gibst ${kartenText(e.gegeben)}, erhältst ${kartenText(e.erhalten)}.`;
         this.meldung = this.notiz;
         this.erhalten = e.erhalten.id;
         if (danach) this.z.hand = danach.hand;
         return d * 2;
-      case 'wolke':
+      case 'wolke': {
         this.z.ansagen[e.spieler] = e.ansage;
-        this.meldung = `Wolke: ${this.tut(e.spieler, 'änderst deine', 'ändert die')} Ansage auf ${e.ansage}.`;
-        return d * 1.5;
+        this.z.wolke = { spieler: e.spieler, von: e.von, auf: e.ansage };
+        const [du, er] = e.ansage > e.von ? ['erhöhst', 'erhöht'] : ['senkst', 'senkt'];
+        const verb = e.spieler === ich ? du : er;
+        const satz = `${this.tut(e.spieler, 'hast', 'hat')} mit der Wolke gewonnen und ${verb} auf ${e.ansage}.`;
+        this.meldung = this.tauschKurz ? `${this.notiz} ${satz}` : satz;
+        // Bleibt bis zum eigenen Zug stehen; lag der Jongleur im selben Stich, zusammen mit der Weitergabe in Kurzform.
+        this.notiz = this.tauschKurz ? `${this.tauschKurz} Wolke: ${this.name(e.spieler)} ${verb} auf ${e.ansage}.` : satz;
+        this.notizAllein = true;
+        return d * 2;
+      }
     }
   }
 
   private async rundentafel(e: Rundenende): Promise<void> {
     this.z.punkte = e.gesamt;
-    this.notiz = '';
+    this.notiz = this.tauschKurz = '';
+    this.notizAllein = false;
     await new Promise<void>((fertig, fehler) => {
       const abbruch = () => fehler(new Abbruch());
       this.abbrecher.add(abbruch);
@@ -449,7 +465,7 @@ export class Tisch {
             h('thead', {}, h('tr', {}, ...['Spieler', 'Ansage', 'Stiche', 'Runde', 'Gesamt'].map((s) => h('th', { scope: 'col' }, s)))),
             h('tbody', {}, ...nachPunkten(e.gesamt).map((p) => h('tr', { class: p === this.z.mensch ? 'ich' : '' },
               h('th', { scope: 'row' }, `${platz(e.gesamt, p)}. ${this.name(p)}`),
-              h('td', {}, String(e.ansagen[p])),
+              h('td', { 'data-feld': 'ansage', 'data-sitz': p }, ansageText(e.ansagen[p], p, e.wolke)),
               h('td', {}, String(e.stiche[p])),
               h('td', {}, punkte(e.punkte[p], true)),
               h('td', {}, punkte(e.gesamt[p])))))),
@@ -534,7 +550,8 @@ export class Tisch {
         h('span', { class: 'name' }, this.name(p)), ' ',
         h('span', { class: 'geber' }, p === z.geber ? 'Geber' : ''));
       const ansage = z.ansagen[p];
-      s.ansage.textContent = ansage === null ? '–' : String(ansage);
+      s.ansage.textContent = ansageText(ansage, p, z.wolke);
+      s.ansage.classList.toggle('gewolkt', z.wolke?.spieler === p);
       s.stiche.textContent = String(z.stiche[p]);
       s.lage.textContent = lage(ansage, z.stiche[p]);
       s.punkte.textContent = punkte(z.punkte[p]);
@@ -924,6 +941,12 @@ function beschreibung(k: Karte): HTMLElement {
 
 function waehltKarten(d: Auswahl): boolean {
   return new Set(d.aktionen.map((a) => a.karte?.id)).size > 1;
+}
+
+// Ansage eines Sitzes; nach einer Wolke beim Gewinner „vorher → nachher“.
+function ansageText(ansage: number | null, sitz: number, wolke: Wolke | null): string {
+  if (ansage === null) return '–';
+  return wolke?.spieler === sitz ? `${wolke.von} → ${wolke.auf}` : String(ansage);
 }
 
 // Ansage gegen Stiche in einem Wort.

@@ -43,6 +43,8 @@ export interface Zustand extends Antwort {
   werwolf: number | null;
   hand: Karte[];
   ansagen: (number | null)[];
+  // Wolke-Änderung dieser Runde (höchstens eine), sonst null.
+  wolke: Wolke | null;
   stiche: number[];
   stich: { eroeffner: number; farbe: Farbe | null; karten: Gelegt[] };
   letzterStich: { gewinner: number; bombe: boolean; karten: Gelegt[] } | null;
@@ -70,9 +72,15 @@ export type Ereignis =
   | { typ: 'stich'; gewinner: number; bombe: boolean; karten: Gelegt[] }
   | { typ: 'weitergabe'; spieler: number; karte: Karte | null }
   | { typ: 'tausch'; gegeben: Karte; erhalten: Karte }
-  | { typ: 'wolke'; spieler: number; delta: number; ansage: number }
+  | { typ: 'wolke'; spieler: number; delta: number; von: number; ansage: number }
   | Rundenende
   | { typ: 'spielende'; gesamt: number[]; sieger: number[] };
+
+export interface Wolke {
+  spieler: number;
+  von: number;
+  auf: number;
+}
 
 export interface Rundenende {
   typ: 'rundenende';
@@ -81,6 +89,7 @@ export interface Rundenende {
   stiche: number[];
   punkte: number[];
   gesamt: number[];
+  wolke: Wolke | null;
 }
 
 export interface Zug extends Antwort {

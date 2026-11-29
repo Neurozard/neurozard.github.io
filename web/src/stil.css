@@ -184,6 +184,8 @@ button.stapel { display: flex; justify-content: center; align-items: center; pad
 .block tbody th { color: var(--leise); font-size: 12px; text-align: left; }
 .block .z-ansage td, .block .z-stiche td { height: 25px; border-top: 1px solid var(--schatten); font-size: 20px; font-weight: 700; }
 .block .z-lage td { height: 18px; font-size: 12px; }
+/* Nach einer Wolke: „2 → 3“ passt auch bei sechs Spielern und zweistelligen Ansagen in die Spalte. */
+.block .z-ansage td.gewolkt { font-size: 14px; letter-spacing: -0.02em; color: var(--tinte); text-decoration: underline 2px var(--gold); text-underline-offset: 3px; }
 .block .z-punkte td { height: 20px; border-top: 1px solid var(--schatten); font-size: 13px; }
 .block .z-slot > * { border-top: 2px solid var(--tinte); }
 .block .z-slot td { padding: 4px 1px 3px; vertical-align: top; }
