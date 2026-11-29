@@ -352,10 +352,10 @@ export class Tisch {
         this.z.wolke = { spieler: e.spieler, von: e.von, auf: e.ansage };
         const [du, er] = e.ansage > e.von ? ['erhöhst', 'erhöht'] : ['senkst', 'senkt'];
         const verb = e.spieler === ich ? du : er;
-        const satz = `${this.tut(e.spieler, 'hast', 'hat')} mit der Wolke gewonnen und ${verb} auf ${e.ansage}.`;
+        const satz = `${this.tut(e.spieler, 'hast', 'hat')} den Wolke-Stich gewonnen und ${verb} auf ${e.ansage}.`;
         this.meldung = this.tauschKurz ? `${this.notiz} ${satz}` : satz;
         // Bleibt bis zum eigenen Zug stehen; lag der Jongleur im selben Stich, zusammen mit der Weitergabe in Kurzform.
-        this.notiz = this.tauschKurz ? `${this.tauschKurz} Wolke: ${this.name(e.spieler)} ${verb} auf ${e.ansage}.` : satz;
+        this.notiz = this.tauschKurz ? `${this.tauschKurz} ${satz}` : satz;
         this.notizAllein = true;
         return d * 2;
       }
@@ -743,7 +743,7 @@ export class Tisch {
         const ansage = z.ansagen[z.mensch] ?? 0;
         const grenze = d.aktionen.length > 1 ? '' : ansage === 0 ? ' Weniger als 0 geht nicht.' : ` Mehr als ${z.runde} geht nicht.`;
         return {
-          passiert: `Du hast den Stich mit der Wolke gewonnen (Ansage ${ansage}, Stiche ${z.stiche[z.mensch]}).`,
+          passiert: `Du hast den Wolke-Stich gewonnen (Ansage ${ansage}, Stiche ${z.stiche[z.mensch]}).`,
           wahl: `Ändere deine Ansage um eins.${grenze}`,
           folgt: 'Die neue Ansage zählt für die Punkte dieser Runde.',
         };

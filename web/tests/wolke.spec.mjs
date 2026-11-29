@@ -5,7 +5,7 @@
 //
 // Geprüft wird an jedem eigenen Zug und auf jeder Rundentafel gegen die Ereignisse der Engine (mitgeschnitten am Worker):
 // - Spalte und Tafel zeigen „vorher → nachher“ beim Wolke-Gewinner, sonst die einfache Ansage;
-// - beim ersten eigenen Zug nach der Änderung steht die Meldung „… hat mit der Wolke gewonnen und erhöht auf 3.“ noch da.
+// - beim ersten eigenen Zug nach der Änderung steht die Meldung „… hat den Wolke-Stich gewonnen und erhöht auf 3.“ noch da.
 import { readFileSync } from 'node:fs';
 import { test, expect, starte, klickeDurch } from './hilfen.mjs';
 
@@ -60,13 +60,13 @@ async function lage(page, tafel = false) {
 
 const erwartet = (l, zellen) => zellen.map((_, p) => l.ansagen[p]).map((a, p) => (a === undefined ? '–' : l.wolke?.spieler === p ? `${l.wolke.von} → ${l.wolke.auf}` : String(a)));
 
-// Die Meldung nach einer Wolke: voll („Bot 3 hat mit der Wolke gewonnen und erhöht auf 3.“) oder, nach einer Weitergabe im selben
-// Stich, kurz („Wolke: Bot 3 erhöht auf 3.“).
+// Die Meldung nach einer Wolke („Bot 3 hat den Wolke-Stich gewonnen und erhöht auf 3.“); nach einer Weitergabe im selben Stich
+// steht die Weitergabe in Kurzform davor.
 function satz(w, mensch) {
   const [du, er] = w.auf > w.von ? ['erhöhst', 'erhöht'] : ['senkst', 'senkt'];
   return w.spieler === mensch
-    ? [`Du hast mit der Wolke gewonnen und ${du} auf ${w.auf}.`, `Wolke: Du ${du} auf ${w.auf}.`]
-    : [`Bot ${w.spieler} hat mit der Wolke gewonnen und ${er} auf ${w.auf}.`, `Wolke: Bot ${w.spieler} ${er} auf ${w.auf}.`];
+    ? [`Du hast den Wolke-Stich gewonnen und ${du} auf ${w.auf}.`]
+    : [`Bot ${w.spieler} hat den Wolke-Stich gewonnen und ${er} auf ${w.auf}.`];
 }
 
 // Prüft an jedem Schritt von klickeDurch Spalte, Tafel und Meldung gegen die Ereignisse; zählt in `bilanz`, sammelt in `fehler`.
@@ -124,5 +124,5 @@ test('Jongleur und Wolke im selben Stich: die Änderung bleibt sichtbar', async 
   await klickeDurch(page, { runden: 1, beiSchritt: pruefe });
   expect(fehler.slice(0, 3)).toEqual([]);
   expect(bilanz).toMatchObject({ wolken: 1, meldungen: 1, mitJongleur: 1, tafeln: 1 });
-  expect(bilanz.letzteMeldung).toMatch(/^Du gibst .*, erhältst .*\. Wolke: Bot 3 (erhöht|senkt) auf \d+\.$/);
+  expect(bilanz.letzteMeldung).toMatch(/^Du gibst .*, erhältst .*\. Bot 3 hat den Wolke-Stich gewonnen und (erhöht|senkt) auf \d+\.$/);
 });

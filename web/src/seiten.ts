@@ -100,7 +100,7 @@ function regeln(): HTMLElement[] {
     ...abschnitt('Bombe', 'Der Stich wird weggeräumt und zählt für niemanden. Den nächsten eröffnet, wer ihn ohne die Bombe gewonnen hätte.'),
     ...abschnitt('Werwolf', 'Wer ihn auf der Hand hat, tauscht ihn vor den Ansagen gegen die aufgedeckte Karte und bestimmt dann den Trumpf: eine Farbe oder keinen. Das ersetzt die Wahl des Gebers. Alle wissen, welche Karte er genommen hat; der Werwolf selbst wird in dieser Runde nicht gespielt.'),
     ...abschnitt('Jongleur', 'Beim Ausspielen wählt man eine beliebige Farbe; in ihr zählt er 7½, also zwischen 7 und 8. Nach dem Stich gibt jeder gleichzeitig eine Handkarte seiner Wahl verdeckt nach links weiter, auch wenn die Bombe im Stich liegt. Nach dem letzten Stich einer Runde entfällt das.'),
-    ...abschnitt('Wolke', 'Beim Ausspielen wählt man eine beliebige Farbe; in ihr zählt sie 9¾. Wer den Stich mit der Wolke gewinnt, muss seine Ansage um eins erhöhen oder senken. Unter 0 oder über die Zahl der Stiche geht es nicht, die Hausregel spielt dabei keine Rolle mehr. Liegt auch die Bombe im Stich, bleibt die Ansage unverändert.'),
+    ...abschnitt('Wolke', 'Beim Ausspielen wählt man eine beliebige Farbe; in ihr zählt sie 9¾. Wer den Wolke-Stich gewinnt, muss seine Ansage um eins erhöhen oder senken. Unter 0 oder über die Zahl der Stiche geht es nicht, die Hausregel spielt dabei keine Rolle mehr. Liegt auch die Bombe im Stich, bleibt die Ansage unverändert.'),
     ...abschnitt('Gestaltwandler', 'Wer ihn legt, entscheidet in diesem Moment, ob er als Zauberer oder als Narr zählt.'),
   ];
 }

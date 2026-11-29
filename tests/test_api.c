@@ -757,13 +757,13 @@ static void object_field(const char *json, const char *key, char *out, size_t ca
     snprintf(out, cap, "%.*s", (int)n, p);
 }
 
-/* Gewinnt jemand einen Stich mit der Wolke (ohne Bombe), kommt als Nächstes nach einer etwaigen Weitergabe sein Ereignis „wolke“
+/* Gewinnt jemand den Wolke-Stich (ohne Bombe), kommt als Nächstes nach einer etwaigen Weitergabe sein Ereignis „wolke“
  * mit der Ansage vorher und nachher (±1); api_state und rundenende nennen dieselbe Änderung, die Rundenabrechnung wertet die neue
  * Ansage. Geprüft für Mensch und Bots, Jongleur im selben, einem früheren oder späteren Stich, und über Export und Import. */
 TEST(cloud_changes_reach_state_events_and_scoring, "P-03/P-07/R-27") {
     long cases[6] = {0};   /* Mensch gewinnt, Bot gewinnt, Jongleur im selben Stich, Jongleur in anderem Stich, Bombe, Import */
     long bad = 0;
-    int games = (int)test_n(400, 60);
+    int games = (int)test_n(400, 32);
     for (int g = 0; g < games; g++) {
         int n = 3 + g % 4;
         char cfg[160];

@@ -35,7 +35,7 @@ typedef struct {
     bool cloud_keeps_house_rule;    /* A-04 (false): true = Wolke darf die Summe nicht auf r bringen */
     bool bomb_lead_binds_suit;      /* A-05 (false): true = Bombe als Eröffnung wirkt wie ein Narr (nächste
                                        Farbkarte bestimmt die Farbe UND die Bedienpflicht) */
-    /* Zusatzschalter für einen in RULES.md nicht geregelten Fall. */
+    /* Zusatzschalter zu O-05 (Reihenfolge Jongleur und Wolke). */
     bool cloud_before_juggler;      /* false: erst Jongleur-Weitergabe, dann Wolke */
 } RuleConfig;
 

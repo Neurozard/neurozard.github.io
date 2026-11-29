@@ -1,6 +1,6 @@
 /* Wolke im Zusammenspiel mit den anderen Sonderkarten (R-19 … R-29), Etappe W5.
  *
- * Gemeldet war: Gewinnt jemand einen Stich mit der Wolke, ändere sich die Ansage manchmal nicht, etwa mit einem Jongleur in
+ * Gemeldet war: Gewinnt jemand den Wolke-Stich, ändere sich die Ansage manchmal nicht, etwa mit einem Jongleur in
  * derselben Runde. Die Szenarien unten spielen jede Kombination bis zur Abrechnung durch und prüfen die geänderte Ansage in den
  * Punkten (R-28, R-29). Die Invariante am Ende prüft dasselbe über Zufallspartien, mit einer Prüfsumme, die nativ und unter
  * WebAssembly gleich sein muss.
@@ -10,9 +10,13 @@
 #include "core/sim.h"
 #include "helpers.h"
 
-/* Erwartete Prüfsumme (erste 16 Hex-Ziffern) der Invariante: kleiner Umfang (make test) und voller (make check). */
-#define CLOUD_SHA_SMALL "103bb3c3077f3ee4"
-#define CLOUD_SHA_FULL "c0c16f205d0e539d"
+/* Erwartete Prüfsummen (erste 16 Hex-Ziffern) der Invariante nach den ersten 1000, 5000 und 20000 Partien. make test spielt
+ * 1000 Partien, make check 20000 und prüft dabei auch den Stand nach 5000 (dieselben Partien). */
+static const struct { long games; const char *sha; } CLOUD_SHA[] = {
+    {1000, "dc924beea8c6ab07"},
+    {5000, "103bb3c3077f3ee4"},
+    {20000, "c0c16f205d0e539d"},
+};
 
 /* Rundenpunkte aller Spieler, als Text „p0 p1 p2 p3“ erwartet. */
 static void check_scores(const RoundState *s, const char *want) {
@@ -105,8 +109,8 @@ TEST(cloud_with_bomb_whole_round, "R-25/R-27") {
 }
 
 /* Jongleur und Wolke im selben Stich, der Jongleur gewinnt als Trumpf: erst die Weitergabe, dann ändert der Jongleur-Spieler
- * (RULES.md Q-01). */
-TEST(cloud_with_juggler_juggler_wins, "R-26/R-27/Q-01") {
+ * (RULES.md O-05). */
+TEST(cloud_with_juggler_juggler_wins, "R-26/R-27/O-05") {
     RoundState s;
     setup_round(&s, cfg_std(), 4, 0, 2, "g1 g2 | WO r1 | JO r2 | y3 r5", "b7");
     acts(&s, "0 0 0 0");
@@ -211,14 +215,14 @@ TEST(cloud_with_juggler_bid_r, "R-26/R-27") {
     check_scores(&s, "-10 -10 20 20");   /* P1: 2 Stiche bei geänderter Ansage 1; P0: 0 bei Ansage 1 */
 }
 
-/* Invariante über Zufallspartien (3–6 Spieler, Zufallsbots, InfoState auf allen Plätzen): Wer einen Stich mit der Wolke ohne
+/* Invariante über Zufallspartien (3–6 Spieler, Zufallsbots, InfoState auf allen Plätzen): Wer einen Wolke-Stich ohne
  * Bombe gewinnt, steht als Nächstes (nach einer etwaigen Weitergabe) vor der Wolke-Entscheidung, und am Rundenende liegt genau
  * seine Ansage um genau 1 neben der ursprünglichen; alle anderen sind unverändert. In jeder zehnten Partie sehen auch alle
  * InfoStates (die Sicht der Bots und der Anzeige) dieselbe Ansage. Die Punkte folgen aus der geänderten Ansage
- * (R-28, R-29) und gehen so in den Spielstand ein. Die Prüfsumme über alle Aktionen und Punkte ist nativ und unter
- * WebAssembly dieselbe. */
+ * (R-28, R-29) und gehen so in den Spielstand ein. Die Prüfsummen über alle Aktionen und Punkte sind nativ und unter
+ * WebAssembly dieselben. */
 TEST(cloud_invariant_random_games, "R-27/R-28") {
-    long games = test_n(20000, 5000), cloud_tricks = 0, adjusts = 0, with_juggler = 0, bombed = 0, bad = 0;
+    long games = test_n(20000, 1000), cloud_tricks = 0, adjusts = 0, with_juggler = 0, bombed = 0, bad = 0;
     Sha256 h;
     sha256_init(&h);
     for (long g = 0; g < games; g++) {
@@ -277,19 +281,23 @@ TEST(cloud_invariant_random_games, "R-27/R-28") {
                 sha256_update(&h, &v, sizeof v);
             }
         }
+        for (size_t i = 0; i < sizeof CLOUD_SHA / sizeof CLOUD_SHA[0]; i++) {
+            if (CLOUD_SHA[i].games != g + 1) continue;
+            Sha256 kopie = h;
+            uint8_t d[32];
+            char hex[65];
+            sha256_final(&kopie, d);
+            sha256_hex(d, hex);
+            printf("    Prüfsumme nach %ld Partien: %.16s\n", g + 1, hex);
+            test_checks_total++;
+            if (strncmp(hex, CLOUD_SHA[i].sha, 16) != 0) TEST_FAIL_AT("Prüfsumme nach %ld Partien %.16s, erwartet %s", g + 1, hex, CLOUD_SHA[i].sha);
+        }
     }
-    uint8_t d[32];
-    char hex[65];
-    sha256_final(&h, d);
-    sha256_hex(d, hex);
     CHECK_EQ_INT(bad, 0);
     CHECK_EQ_INT(adjusts + bombed, cloud_tricks);
     CHECK(with_juggler > 0 && bombed > 0);
-    printf("    %ld Partien, %ld Wolke-Stiche (%ld mit Jongleur, %ld mit Bombe), %ld Änderungen, Prüfsumme %.16s\n", games, cloud_tricks,
-           with_juggler, bombed, adjusts, hex);
-    const char *want = test_full() ? CLOUD_SHA_FULL : CLOUD_SHA_SMALL;
-    test_checks_total++;
-    if (strncmp(hex, want, 16) != 0) TEST_FAIL_AT("Prüfsumme %.16s, erwartet %s", hex, want);
+    printf("    %ld Partien, %ld Wolke-Stiche (%ld mit Jongleur, %ld mit Bombe), %ld Änderungen\n", games, cloud_tricks, with_juggler,
+           bombed, adjusts);
 }
 
 int main(void) {
