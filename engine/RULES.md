@@ -69,6 +69,7 @@ aufgedeckte Trumpfkarte:
 - Die Trumpfkarte kommt auf seine Hand und ist allen Spielern bekannt.
 - Danach wählt er eine Trumpffarbe oder „kein Trumpf“. Diese Wahl ersetzt die Trumpfbestimmung aus R-07/R-08.
 - Der Werwolf ist für den Rest der Runde aus dem Spiel (wird nie ausgespielt).
+- Die getauschte Karte ist eine normale Handkarte, gleich welche es ist, auch die Wolke (O-08).
 - Hat ein Spieler den Werwolf, **entfällt** die Trumpfwahl des Gebers nach R-08; es wählt nur der
   Werwolf-Besitzer (O-03). Das gilt auch, wenn der Geber selbst den Werwolf hat.
 
@@ -156,6 +157,7 @@ Gestaltwandler als Narr), gewinnt die erste davon.
 - Liegt auch die Bombe im Stich, entfällt das.
 - Die Ansage bleibt immer im Bereich 0 bis *r*: bei Ansage 0 ist nur +1 möglich, bei Ansage *r* nur −1.
 - Nach einer Wolke-Änderung gilt R-11 nicht mehr (A-04).
+- Eine per Jongleur weitergegebene Wolke wirkt beim Empfänger wie jede andere (Hausregel, O-07).
 - Die Wolke wirkt auch im letzten Stich; die geänderte Ansage zählt für die Wertung (O-06).
 
 ## 8. Wertung
@@ -235,15 +237,11 @@ sind durch die feste Regel in R-27 ersetzt und kein Schalter mehr.
 | O-02 | Wolke: Wessen Ansage ändert sich? | Die des Gewinners des Stichs, in dem die Wolke liegt. | R-27 |
 | O-03 | Aufgedeckte Sonderkarte und Werwolf auf einer Hand: Reihenfolge? | Werwolf zuerst; die Geberwahl entfällt. | R-09 |
 | O-04 | Zählen Jongleur/Wolke auf der Hand für die Bedienpflicht? | Nein, nur Zahlenkarten. | R-14 |
-| O-05 | Jongleur und Wolke im selben Stich: Was kommt zuerst? (vorher Q-01) | Erst die Weitergabe, dann die Wolke; wie im Ausgangsstand festgelegt (dort X-01, bestätigt am 2026-11-19). Der Schalter `cloud_before_juggler` dreht es um. | R-26, R-27 |
+| O-05 | Jongleur und Wolke im selben Stich: Was kommt zuerst? (vorher Q-01) | Erst die Weitergabe, dann die Wolke; wie im Ausgangsstand festgelegt (dort X-01, bestätigt am 2026-11-19), Quelle: AMIGO-Regel-FAQ vom 19.03.2026. Der Schalter `cloud_before_juggler` dreht es um. | R-26, R-27 |
 | O-06 | Gilt die Wolke im letzten Stich, obwohl R-26 ihn beim Jongleur ausnimmt? (vorher Q-02) | Ja; wie im Ausgangsstand festgelegt (dort X-02, bestätigt am 2026-11-19). | R-27, R-28 |
+| O-07 | Gilt eine per Jongleur weitergegebene Wolke für den Empfänger wie jede andere Handkarte? (vorher Q-03) | Ja. **Hausregel**: AMIGO regelt diesen Fall nicht. | R-26, R-27 |
+| O-08 | Die Wolke ist die aufgedeckte Karte und der Werwolf-Besitzer nimmt sie: Darf er sie normal spielen? (vorher Q-04) | Ja; die aufgedeckte Karte, gleich welche, geht auf seine Hand und wird normal gespielt. Quelle: AMIGO-Blog, Sonderkarten der Jubiläumsedition (2021). | R-09, R-27 |
 
 ## 13. Offene Fragen
 
-Diese Fälle regelt der Text oben nicht ausdrücklich. Die Engine spielt sie so wie in der rechten Spalte (Tests in
-`tests/test_round_cloud.c` und `tests/test_round_effects.c`); entschieden sind sie damit nicht.
-
-| Nr. | Frage | So spielt die Engine derzeit |
-| --- | --- | --- |
-| Q-03 | Die Wolke wurde per Jongleur weitergegeben. Gilt sie für den Empfänger wie jede andere Handkarte? | Ja; maßgeblich ist nur, wer den Stich gewinnt, in dem sie liegt (R-27). |
-| Q-04 | Die Wolke ist die aufgedeckte Karte und der Werwolf-Besitzer nimmt sie (R-09). Darf er sie normal spielen? | Ja, mit allen Wirkungen nach R-27. Ohne Werwolf bleibt sie liegen und wirkt nicht. |
+Derzeit keine.
