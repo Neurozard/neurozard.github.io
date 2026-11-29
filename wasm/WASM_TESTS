@@ -9,6 +9,7 @@ test_netbot
 test_nn
 test_notation
 test_rng
+test_round_cloud
 test_round_effects
 test_round_flow
 test_round_follow
