@@ -6,7 +6,7 @@ Dieses Dokument ist maßgeblich für Regelkern, Simulator und Tests. Es beschrei
 der Hausregel zur Ansagesumme (R-11), so wie die Engine sie spielt. Jede Regel hat eine ID; Tests verweisen darauf.
 
 ID-Präfixe: `R-` Spielregel, `N-` Kurznotation, `A-` Annahme (Schalter in `RuleConfig`, Default wie hier beschrieben),
-`O-` geklärte Frage. Tests mit anderen Präfixen prüfen Eigenschaften der Engine: `X-` Auslegungen des Regelkerns in Fällen,
+`O-` geklärte Frage, `Q-` offene Frage. Tests mit anderen Präfixen prüfen Eigenschaften der Engine: `X-` Auslegungen des Regelkerns in Fällen,
 die oben nicht eindeutig geregelt sind, `I-` Informationszustand, `B-` Bots, `S-` Such-Engine und Sampler, `F-` Merkmale der
 Netze, `Z-` Netz-Bibliothek, `W-`/`M-` Wertnetz und Modelle, `P-` Browser-Schnittstelle (`wasm/PROTOKOLL.md`).
 
@@ -236,4 +236,12 @@ sind durch die feste Regel in R-27 ersetzt und kein Schalter mehr.
 
 ## 13. Offene Fragen
 
-Derzeit keine.
+Diese Fälle regelt der Text oben nicht ausdrücklich. Die Engine spielt sie so wie in der rechten Spalte (Tests in
+`tests/test_round_cloud.c` und `tests/test_round_effects.c`); entschieden sind sie damit nicht.
+
+| Nr. | Frage | So spielt die Engine derzeit |
+| --- | --- | --- |
+| Q-01 | Jongleur und Wolke im selben Stich: Was kommt zuerst, Weitergabe (R-26) oder Wolke (R-27)? | Erst die Weitergabe, dann die Wolke (`cloud_before_juggler` = false dreht es um). |
+| Q-02 | Wolke im letzten Stich: R-26 nimmt den letzten Stich aus, R-27 nicht. Gilt die Wolke dort? | Ja, die geänderte Ansage zählt für die Wertung. |
+| Q-03 | Die Wolke wurde per Jongleur weitergegeben. Gilt sie für den Empfänger wie jede andere Handkarte? | Ja; maßgeblich ist nur, wer den Stich gewinnt, in dem sie liegt (R-27). |
+| Q-04 | Die Wolke ist die aufgedeckte Karte und der Werwolf-Besitzer nimmt sie (R-09). Darf er sie normal spielen? | Ja, mit allen Wirkungen nach R-27. Ohne Werwolf bleibt sie liegen und wirkt nicht. |

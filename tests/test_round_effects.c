@@ -135,7 +135,7 @@ TEST(cloud_bid_r_only_minus, "R-27/X-07") {
     CHECK_EQ_INT(s.bids[2], 0);
 }
 
-TEST(cloud_in_last_trick_still_applies, "R-27/R-28") {
+TEST(cloud_in_last_trick_still_applies, "R-27/R-28/Q-02") {
     RoundState s;
     setup_play(&s, cfg_std(), 3, 0, 1, "y3 | y5 | WO", "b7");
     acts(&s, "y5 WO:y y3");
@@ -163,8 +163,8 @@ TEST(a04_house_rule_after_cloud, "R-11/R-27/A-04") {
     CHECK_LEGAL(&s, "-1");
 }
 
-TEST(juggler_and_cloud_order, "R-26/R-27") {
-    /* Jongleur und Wolke im selben Stich; die Reihenfolge ist in RULES.md nicht geregelt (Standard: erst Weitergabe, dann Wolke). */
+TEST(juggler_and_cloud_order, "R-26/R-27/Q-01") {
+    /* Jongleur und Wolke im selben Stich; die Reihenfolge ist offen (RULES.md Q-01; Standard: erst Weitergabe, dann Wolke). */
     const char *hands = "g1 g2 g3 | JO b1 b2 | WO r1 r2 | y3 r5 r6";
     RoundState s;
     setup_play(&s, cfg_std(), 4, 0, 3, hands, "b7");

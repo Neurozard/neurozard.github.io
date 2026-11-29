@@ -105,8 +105,8 @@ TEST(cloud_with_bomb_whole_round, "R-25/R-27") {
 }
 
 /* Jongleur und Wolke im selben Stich, der Jongleur gewinnt als Trumpf: erst die Weitergabe, dann ändert der Jongleur-Spieler
- * (X-01 im Ausgangsstand; in RULES.md nicht geregelt, siehe Abschnitt „Offene Fragen“ des Berichts zu W5). */
-TEST(cloud_with_juggler_juggler_wins, "R-26/R-27") {
+ * (RULES.md Q-01). */
+TEST(cloud_with_juggler_juggler_wins, "R-26/R-27/Q-01") {
     RoundState s;
     setup_round(&s, cfg_std(), 4, 0, 2, "g1 g2 | WO r1 | JO r2 | y3 r5", "b7");
     acts(&s, "0 0 0 0");
@@ -127,7 +127,7 @@ TEST(cloud_with_juggler_juggler_wins, "R-26/R-27") {
 }
 
 /* Der Jongleur gibt die Wolke weiter; der Empfänger gewinnt damit den letzten Stich und ändert seine Ansage. */
-TEST(cloud_passed_by_juggler, "R-26/R-27") {
+TEST(cloud_passed_by_juggler, "R-26/R-27/Q-03") {
     RoundState s;
     setup_round(&s, cfg_std(), 4, 0, 2, "g1 WO | JO r1 | y3 r2 | y8 r5", "b7");
     acts(&s, "0 0 0 0");
@@ -171,7 +171,7 @@ TEST(bomb_earlier_then_cloud, "R-25/R-27") {
 }
 
 /* Die Wolke ist die aufgedeckte Karte und der Werwolf-Besitzer nimmt sie (R-09): Sie ist dann eine normale Handkarte. */
-TEST(cloud_taken_by_werewolf, "R-09/R-27") {
+TEST(cloud_taken_by_werewolf, "R-09/R-27/Q-04") {
     RoundState s;
     setup_round(&s, cfg_std(), 4, 0, 1, "g1 | WW | y3 | y8", "WO");
     CHECK_EQ_INT(s.phase, PHASE_WEREWOLF_CHOICE);
