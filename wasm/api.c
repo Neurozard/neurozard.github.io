@@ -242,6 +242,9 @@ typedef struct {
     /* Alle ausgeführten Aktionen (Mensch und Bots) als Index (action_to_index): daraus baut api_import die Partie wieder auf. */
     uint8_t *acts;
     int act_n, act_cap;
+    /* Wolke-Änderung der laufenden Runde (es gibt nur eine Wolke): Sitz oder −1, Ansage vorher und nachher. Für die Anzeige
+     * „2 → 3“ in api_state und rundenende; folgt aus den Aktionen und wird beim Import mit ihnen neu aufgebaut. */
+    int wolke_seat, wolke_from, wolke_to;
 } Game;
 
 static Game g_game;
@@ -313,8 +316,16 @@ static Buf g_tmp;
 
 static void tmp_begin(void) { b_clear(&g_tmp); }
 
+/* Die Wolke-Änderung als JSON: null oder {"spieler":…,"von":…,"auf":…}. */
+static void wolke_json(Buf *b) {
+    const Game *g = &g_game;
+    if (g->wolke_seat < 0) b_puts(b, "null");
+    else b_printf(b, "{\"spieler\":%d,\"von\":%d,\"auf\":%d}", g->wolke_seat, g->wolke_from, g->wolke_to);
+}
+
 static void emit_round_start(void) {
     const RoundState *r = &g_game.sim.r;
+    g_game.wolke_seat = -1;
     tmp_begin();
     b_printf(&g_tmp, "\"typ\":\"rundenstart\",\"runde\":%d,\"geber\":%d,\"trumpfkarte\":", r->round, r->dealer);
     card_json(&g_tmp, r->trump_card, -1, false);
@@ -349,7 +360,11 @@ static void emit_action(const RoundEvent *ev_true) {
         card_json(&g_tmp, v.actor == g->human ? v.card : CARD_NONE, -1, false);
         break;
     case PHASE_CLOUD_ADJUST:
-        b_printf(&g_tmp, "\"typ\":\"wolke\",\"spieler\":%d,\"delta\":%d,\"ansage\":%d", v.actor, v.action.arg, v.bid_after);
+        g->wolke_seat = v.actor;
+        g->wolke_from = v.bid_after - v.action.arg;
+        g->wolke_to = v.bid_after;
+        b_printf(&g_tmp, "\"typ\":\"wolke\",\"spieler\":%d,\"delta\":%d,\"von\":%d,\"ansage\":%d", v.actor, v.action.arg, g->wolke_from,
+                 v.bid_after);
         break;
     default: return;
     }
@@ -399,6 +414,8 @@ static bool advance(void) {
     ints_json(&g_tmp, pts, g->players);
     b_puts(&g_tmp, ",\"gesamt\":");
     ints_json(&g_tmp, total, g->players);
+    b_puts(&g_tmp, ",\"wolke\":");
+    wolke_json(&g_tmp);
     event_add(g_tmp.s);
     if (game_is_over(&g->sim.g)) {
         g->over = true;
@@ -741,7 +758,9 @@ const char *api_state(void) {
     int won[MAX_PLAYERS], now[MAX_PLAYERS];
     for (int p = 0; p < n; p++) won[p] = is->tricks_won[p];
     infostate_scores(is, now);
-    b_puts(&g_out, "],\"stiche\":");
+    b_puts(&g_out, "],\"wolke\":");
+    wolke_json(&g_out);
+    b_puts(&g_out, ",\"stiche\":");
     ints_json(&g_out, won, n);
     b_puts(&g_out, ",\"rundenstand\":");
     ints_json(&g_out, now, n);

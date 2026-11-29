@@ -737,6 +737,111 @@ TEST(state_and_round_results_match_the_events, "P-03/P-07") {
     printf("    %d Partien, %ld Runden, %ld Stiche (%ld mit Bombe): %ld Abweichungen\n", games, rounds, tricks, bombs, mismatches);
 }
 
+/* --- Wolke über die Schnittstelle (Etappe W5) ------------------------------------------------------------------------------ */
+
+/* Text des Objekts `"key":{…}` bzw. `null` in `json` (erste Fundstelle), in `out`. */
+static void object_field(const char *json, const char *key, char *out, size_t cap) {
+    char k[32];
+    snprintf(k, sizeof k, "\"%s\":", key);
+    const char *p = strstr(json, k);
+    out[0] = 0;
+    if (!p) return;
+    p += strlen(k);
+    size_t n = 0;
+    if (*p == '{') {
+        while (p[n] && p[n] != '}') n++;
+        n++;
+    } else {
+        while (p[n] && p[n] != ',' && p[n] != '}') n++;
+    }
+    snprintf(out, cap, "%.*s", (int)n, p);
+}
+
+/* Gewinnt jemand einen Stich mit der Wolke (ohne Bombe), kommt als Nächstes nach einer etwaigen Weitergabe sein Ereignis „wolke“
+ * mit der Ansage vorher und nachher (±1); api_state und rundenende nennen dieselbe Änderung, die Rundenabrechnung wertet die neue
+ * Ansage. Geprüft für Mensch und Bots, Jongleur im selben, einem früheren oder späteren Stich, und über Export und Import. */
+TEST(cloud_changes_reach_state_events_and_scoring, "P-03/P-07/R-27") {
+    long cases[6] = {0};   /* Mensch gewinnt, Bot gewinnt, Jongleur im selben Stich, Jongleur in anderem Stich, Bombe, Import */
+    long bad = 0;
+    int games = (int)test_n(400, 60);
+    for (int g = 0; g < games; g++) {
+        int n = 3 + g % 4;
+        char cfg[160];
+        snprintf(cfg, sizeof cfg, "{\"spieler\":%d,\"mensch\":%d,\"seed\":%d,\"stufen\":\"leicht\"}", n, (g / 4) % n, 31000 + g);
+        CHECK(ok(api_new_game(cfg)));
+        Rng human;
+        rng_seed(&human, 77 + (uint64_t)g);
+        int seen = 0, pending = -1, bids[MAX_PLAYERS] = {0}, won[MAX_PLAYERS] = {0};
+        bool juggler_round = false, cloud_round = false, cloud_with_juggler = false;
+        char want[80] = "null";
+        do {
+            const char *ev = api_events_since(seen);
+            seen = (int)field(ev, "anzahl", seen);
+            for (const char *e = strstr(ev, "{\"n\":"); e; e = strstr(e + 1, "{\"n\":")) {
+                const char *t = strstr(e, "\"typ\":\"") + 7, *next = strstr(e + 1, "{\"n\":");
+                if (!strncmp(t, "rundenstart\"", 12)) {
+                    juggler_round = cloud_round = cloud_with_juggler = false;
+                    memset(won, 0, sizeof won);
+                    snprintf(want, sizeof want, "null");
+                } else if (!strncmp(t, "ansage\"", 7)) {
+                    bids[field(e, "spieler", 0)] = (int)field(e, "wert", -1);
+                } else if (!strncmp(t, "stich\"", 6)) {
+                    bad += pending >= 0;   /* ein weiterer Stich, ohne dass die Wolke gewirkt hat */
+                    const char *cl = strstr(e, "{\"id\":65,"), *jo = strstr(e, "{\"id\":64,"), *bomb = strstr(e, "\"bombe\":true");
+                    bool has_cloud = cl && (!next || cl < next), has_jo = jo && (!next || jo < next), bombed = bomb && (!next || bomb < next);
+                    int w = (int)field(e, "gewinner", -1);
+                    if (has_jo) juggler_round = true;
+                    if (has_cloud) {
+                        cloud_round = true;
+                        cloud_with_juggler = has_jo;
+                        if (bombed) cases[4]++;
+                        else pending = w;
+                    }
+                    if (!bombed) won[w]++;
+                } else if (!strncmp(t, "wolke\"", 6)) {
+                    int p = (int)field(e, "spieler", -1), from = (int)field(e, "von", -9), to = (int)field(e, "ansage", -9);
+                    bad += p != pending || from != bids[p] || (to != from + 1 && to != from - 1) || to != from + (int)field(e, "delta", 0);
+                    cases[p == g_game.human ? 0 : 1]++;
+                    if (cloud_with_juggler) cases[2]++;
+                    bids[p] = to;
+                    snprintf(want, sizeof want, "{\"spieler\":%d,\"von\":%d,\"auf\":%d}", p, from, to);
+                    pending = -1;
+                } else if (!strncmp(t, "rundenende\"", 11)) {
+                    bad += pending >= 0;
+                    pending = -1;
+                    if (cloud_round && juggler_round && !cloud_with_juggler) cases[3]++;
+                    char got[80];
+                    object_field(e, "wolke", got, sizeof got);
+                    bad += strcmp(got, want) != 0;
+                    int a[MAX_PLAYERS], pts[MAX_PLAYERS];
+                    list_field(e, "ansagen", a);
+                    list_field(e, "punkte", pts);
+                    for (int p = 0; p < n; p++)
+                        bad += a[p] != bids[p] || pts[p] != (bids[p] == won[p] ? 20 + 10 * won[p] : -10 * abs(bids[p] - won[p]));
+                }
+            }
+            if (g_game.over) break;
+            char got[80];
+            object_field(api_state(), "wolke", got, sizeof got);
+            bad += strcmp(got, want) != 0;
+            /* Nach einer Wolke-Änderung ab und zu exportieren und importieren: die Angabe kommt aus den Aktionen wieder. */
+            if (strcmp(want, "null") != 0 && rng_below(&human, 64) == 0) {
+                char *stand = export_stand();
+                CHECK(ok(api_new_game("{\"spieler\":3,\"seed\":1,\"stufen\":\"leicht\"}")));
+                CHECK(ok(api_import(stand)));
+                object_field(api_state(), "wolke", got, sizeof got);
+                bad += strcmp(got, want) != 0;
+                cases[5]++;
+                free(stand);
+            }
+        } while (step(&human));
+    }
+    printf("    %d Partien: Wolke beim Menschen %ld, beim Bot %ld, mit Jongleur im selben Stich %ld, Jongleur in anderem Stich %ld, "
+           "mit Bombe %ld, nach Import %ld; %ld Fehler\n", games, cases[0], cases[1], cases[2], cases[3], cases[4], cases[5], bad);
+    CHECK_EQ_INT(bad, 0);
+    for (int i = 0; i < 6; i++) CHECK(cases[i] > 0);
+}
+
 int main(void) {
     RUN(levels_with_nets_need_the_models);
     RUN(import_of_levels_with_nets_needs_the_models);
@@ -754,5 +859,6 @@ int main(void) {
     RUN(import_does_not_recompute_bot_moves);
     RUN(export_and_import_continue_the_game_exactly);
     RUN(state_and_round_results_match_the_events);
+    RUN(cloud_changes_reach_state_events_and_scoring);
     return test_report();
 }

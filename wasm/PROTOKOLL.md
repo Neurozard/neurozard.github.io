@@ -115,7 +115,8 @@ Sicht des Menschen, nie die Karten anderer Spieler:
 | `werwolf` | Sitz des Werwolf-Besitzers (hat die Trumpfkarte genommen) oder `null` |
 | `hand` | eigene Karten, nach ID sortiert |
 | `weitergabe` | eigene gewählte Karte während der Jongleur-Weitergabe, sonst `null` |
-| `ansagen`, `stiche`, `rundenstand` | je Sitz; Ansage `null` = noch offen; `rundenstand` = Punkte, wenn die Runde jetzt endete |
+| `ansagen`, `stiche`, `rundenstand` | je Sitz; Ansage `null` = noch offen, nach einer Wolke die geänderte; `rundenstand` = Punkte, wenn die Runde jetzt endete |
+| `wolke` | Wolke-Änderung dieser Runde `{spieler, von, auf}` (Ansage vorher und nachher) oder `null`; je Runde höchstens eine |
 | `stich` | `{eroeffner, farbe, frei, karten: [{spieler, karte}]}` (laufender Stich) |
 | `letzterStich` | `{eroeffner, gewinner, bombe, karten}` oder `null` |
 | `sieger` | nur nach dem Ende |
@@ -220,8 +221,8 @@ Rundenwechsel geschehen automatisch: Nach dem letzten Stich folgen `rundenende` 
 | `stich` | `eroeffner`, `gewinner` (bei Bombe: wer ohne Bombe gewonnen hätte und als Nächstes eröffnet), `bombe`, `karten` |
 | `weitergabe` | `spieler`, `karte` (nur bei der eigenen Weitergabe, sonst `null`) |
 | `tausch` | `gegeben`, `erhalten` (eigene Karten nach der Jongleur-Weitergabe) |
-| `wolke` | `spieler`, `delta`, `ansage` (neu) |
-| `rundenende` | `runde`, `ansagen`, `stiche`, `punkte` (der Runde), `gesamt` |
+| `wolke` | `spieler`, `delta`, `von` (Ansage vorher), `ansage` (neu) |
+| `rundenende` | `runde`, `ansagen` (die gewerteten, nach einer Wolke die geänderte), `stiche`, `punkte` (der Runde), `gesamt`, `wolke` (wie in `state`) |
 | `spielende` | `gesamt`, `sieger` |
 
 ### `export`, `import` (P-11)
